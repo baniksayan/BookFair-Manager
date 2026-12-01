@@ -2,14 +2,17 @@ import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/auth/business_authorization_service.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_exceptions.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../book_fairs/domain/entities/activity_log.dart';
+import '../../../book_fairs/domain/entities/partner.dart';
 import '../../../book_fairs/domain/repositories/activity_log_repository.dart';
 import '../../../cashbook/data/datasources/cashbook_local_datasource.dart';
 import '../../../cashbook/data/models/account_transaction_model.dart';
 import '../../../cashbook/data/models/cashbook_account_model.dart';
+import '../../../cashbook/data/models/financial_operation_model.dart';
 import '../../../cashbook/domain/entities/account_transaction.dart';
 import '../../../cashbook/domain/services/financial_operation_coordinator.dart';
 import '../../../inventory/data/datasources/inventory_local_datasource.dart';
@@ -85,8 +88,27 @@ class SaleRepositoryImpl implements SaleRepository {
     required String clientRequestId,
   }) async {
     // 1. Initial Invariant Validation
+    if (receipt.fairId.trim().isEmpty) {
+      throw const ValidationException(
+        'POS sale must belong to a valid active fair. Missing fair ID.',
+      );
+    }
+    final fair = db.bookFairs.get(receipt.fairId);
+    if (fair == null) {
+      throw ValidationException(
+        'Book fair with ID "${receipt.fairId}" does not exist.',
+      );
+    }
+    if (fair.isArchived || fair.closingDateEpoch != null) {
+      throw ValidationException(
+        'Cannot checkout sales for archived or closed fair "${fair.name}".',
+      );
+    }
+
     if (items.isEmpty) {
-      throw ValidationException('Cannot record sale with empty line items.');
+      throw const ValidationException(
+        'Cannot record sale with empty line items.',
+      );
     }
 
     if (receipt.totalAmountPaise < 0) {
@@ -148,10 +170,14 @@ class SaleRepositoryImpl implements SaleRepository {
       }
     }
 
-    // 2. Check stock availability for all items
+    // 2. Check stock availability for all items (strictly isolated to receipt.fairId)
     final allMovements = await inventoryDataSource.getAllStockMovements(
       fairId: receipt.fairId,
     );
+    final fairMovements = allMovements
+        .where((m) => m.fairId == receipt.fairId)
+        .toList();
+
     for (final item in items) {
       if (item.quantity <= 0) {
         throw ValidationException(
@@ -160,7 +186,7 @@ class SaleRepositoryImpl implements SaleRepository {
       }
 
       final available = InventoryCostCalculator.calculateAvailableStockForBook(
-        movements: allMovements.map((m) => m.toEntity()).toList(),
+        movements: fairMovements.map((m) => m.toEntity()).toList(),
         bookId: item.bookId,
       );
 
@@ -177,6 +203,20 @@ class SaleRepositoryImpl implements SaleRepository {
           throw ValidationException(
             'Manager override for negative stock on "${item.bookTitle}" requires valid authorizing manager ID and explicit justification reason.',
           );
+        }
+
+        // Business-layer authorization verification
+        final authorizer = db.partners.get(item.overrideAuthorizerId!);
+        if (authorizer != null) {
+          if (authorizer.fairId != receipt.fairId || !authorizer.isActive) {
+            throw UnauthorizedException(
+              'Authorizing partner "${item.overrideAuthorizerId}" is not an active partner of fair "${fair.name}". Ordinary sellers cannot authorize negative stock overrides.',
+            );
+          }
+          final role = AppUserRole.fromPartnerRole(
+            PartnerRole.fromString(authorizer.role),
+          );
+          BusinessAuthorizationService.verifyCanOverrideStock(role: role);
         }
       }
     }
@@ -232,14 +272,17 @@ class SaleRepositoryImpl implements SaleRepository {
         db.cashbookAccounts,
       ],
       executeWrites: (opId) async {
-        // A. Re-verify fresh stock under lock
+        // A. Re-verify fresh stock under lock (strictly isolated to receipt.fairId)
         final freshMovements = await inventoryDataSource.getAllStockMovements(
           fairId: receipt.fairId,
         );
+        final freshFairMovements = freshMovements
+            .where((m) => m.fairId == receipt.fairId)
+            .toList();
         for (final item in items) {
           final liveStock =
               InventoryCostCalculator.calculateAvailableStockForBook(
-                movements: freshMovements.map((m) => m.toEntity()).toList(),
+                movements: freshFairMovements.map((m) => m.toEntity()).toList(),
                 bookId: item.bookId,
               );
           if (liveStock < item.quantity && !item.isUnverifiedStock) {
@@ -340,6 +383,34 @@ class SaleRepositoryImpl implements SaleRepository {
             creditedAccountDeltas[accId] =
                 (creditedAccountDeltas[accId] ?? 0) + payment.amountPaise;
           }
+        }
+
+        // Persist created transaction, payment, and movement IDs in journal operation for recovery corroboration
+        final journalOp = coordinator.journalDataSource.getOperationById(opId);
+        if (journalOp != null) {
+          final updatedPayload = Map<String, dynamic>.from(journalOp.payload);
+          updatedPayload['transactionIds'] = createdTxIds;
+          updatedPayload['paymentIds'] = createdPaymentIds;
+          updatedPayload['stockMovementIds'] = createdStockMovementIds;
+          final updatedOp = FinancialOperationModel(
+            id: journalOp.id,
+            fairId: journalOp.fairId,
+            operationType: journalOp.operationType,
+            status: journalOp.status,
+            idempotencyKey: journalOp.idempotencyKey,
+            requestFingerprint: journalOp.requestFingerprint,
+            amountPaise: journalOp.amountPaise,
+            sourceAccountId: journalOp.sourceAccountId,
+            targetAccountId: journalOp.targetAccountId,
+            primaryEntityId: journalOp.primaryEntityId,
+            secondaryEntityId: journalOp.secondaryEntityId,
+            payloadJson: jsonEncode(updatedPayload),
+            attemptNumber: journalOp.attemptNumber,
+            parentOperationId: journalOp.parentOperationId,
+            createdAtEpoch: journalOp.createdAtEpoch,
+            updatedAtEpoch: DateTime.now().millisecondsSinceEpoch,
+          );
+          await coordinator.journalDataSource.saveOperation(updatedOp);
         }
 
         // F. Audit Activity Log
@@ -481,10 +552,48 @@ class SaleRepositoryImpl implements SaleRepository {
       throw RecordNotFoundException('SaleReceipt', receiptId);
     }
 
+    final idempotencyKey =
+        'sale_return_${receiptId}_${saleItemId}_$clientRequestId';
+
+    // If this exact return request has already been committed, return the receipt idempotently
+    final existingOp = coordinator.journalDataSource
+        .getOperationByIdempotencyKey(idempotencyKey);
+    if (existingOp != null && existingOp.isCommitted) {
+      if (existingOp.amountPaise != refundAmountPaise ||
+          existingOp.primaryEntityId != receiptId) {
+        throw IdempotencyConflictException(
+          'Idempotency conflict: A return refund operation for request ID "$clientRequestId" was already committed with different parameters.',
+        );
+      }
+      return liveReceipt;
+    }
+
     if (liveReceipt.isFullyRefunded) {
       throw ValidationException(
         'Cannot process return on a fully refunded receipt.',
       );
+    }
+
+    final fair = db.bookFairs.get(liveReceipt.fairId);
+    if (fair != null && (fair.isArchived || fair.closingDateEpoch != null)) {
+      throw ValidationException(
+        'Cannot process customer returns or refunds for closed or archived fair "${fair.name}".',
+      );
+    }
+
+    if (processedByPartnerId != null && processedByPartnerId.isNotEmpty) {
+      final partner = db.partners.get(processedByPartnerId);
+      if (partner != null) {
+        if (partner.fairId != liveReceipt.fairId || !partner.isActive) {
+          throw UnauthorizedException(
+            'Refund authorizer "$processedByPartnerId" is not an active partner of fair "${liveReceipt.fairId}". Ordinary sellers cannot disburse refunds.',
+          );
+        }
+        final role = AppUserRole.fromPartnerRole(
+          PartnerRole.fromString(partner.role),
+        );
+        BusinessAuthorizationService.verifyCanProcessRefunds(role: role);
+      }
     }
 
     final item = liveReceipt.items.cast<SaleItem?>().firstWhere(
@@ -517,9 +626,6 @@ class SaleRepositoryImpl implements SaleRepository {
         'Refund amount (₹${(refundAmountPaise / 100.0).toStringAsFixed(2)}) exceeds remaining refundable balance (₹${(remainingRefundablePaise / 100.0).toStringAsFixed(2)}) for Receipt #${liveReceipt.receiptNumber}.',
       );
     }
-
-    final idempotencyKey =
-        'sale_return_${receiptId}_${saleItemId}_$clientRequestId';
 
     String? createdTxId;
     String? createdPaymentId;
@@ -559,6 +665,41 @@ class SaleRepositoryImpl implements SaleRepository {
         db.cashbookAccounts,
       ],
       executeWrites: (opId) async {
+        // Re-verify fresh receipt and fresh item state under lock to prevent concurrent over-refunds
+        final freshReceipt = await getReceiptById(receiptId);
+        if (freshReceipt == null) {
+          throw RecordNotFoundException('SaleReceipt', receiptId);
+        }
+        if (freshReceipt.isFullyRefunded) {
+          throw ValidationException(
+            'Cannot process return on a fully refunded receipt.',
+          );
+        }
+
+        final freshItem = freshReceipt.items.cast<SaleItem?>().firstWhere(
+          (i) => i?.id == saleItemId,
+          orElse: () => null,
+        );
+        if (freshItem == null) {
+          throw RecordNotFoundException('SaleItem', saleItemId);
+        }
+
+        final freshMaxReturnable =
+            freshItem.quantity - freshItem.returnedQuantity;
+        if (returnQuantity > freshMaxReturnable) {
+          throw ValidationException(
+            'Concurrent return conflict: return quantity ($returnQuantity) exceeds remaining unreturned copies ($freshMaxReturnable) for "${freshItem.bookTitle}".',
+          );
+        }
+
+        final freshRemainingRefundable =
+            freshReceipt.totalAmountPaise - freshReceipt.refundedAmountPaise;
+        if (refundAmountPaise > freshRemainingRefundable) {
+          throw ValidationException(
+            'Concurrent refund conflict: refund amount (₹${(refundAmountPaise / 100.0).toStringAsFixed(2)}) exceeds remaining refundable balance (₹${(freshRemainingRefundable / 100.0).toStringAsFixed(2)}) for Receipt #${freshReceipt.receiptNumber}.',
+          );
+        }
+
         final freshAcc = cashbookDataSource.getAccountById(refundAccountId);
         if (freshAcc == null) {
           throw RecordNotFoundException('CashbookAccount', refundAccountId);
@@ -578,14 +719,14 @@ class SaleRepositoryImpl implements SaleRepository {
         if (isRestocked) {
           final movement = StockMovement(
             id: _uuid.v4(),
-            fairId: liveReceipt.fairId,
-            bookId: item.bookId,
+            fairId: freshReceipt.fairId,
+            bookId: freshItem.bookId,
             quantity: returnQuantity,
             movementType: StockMovementType.customerReturnIn,
             referenceId: receiptId,
             movementDate: DateTime.now(),
             notes:
-                'Customer Return (Restocked) from Receipt #${liveReceipt.receiptNumber} • Condition: ${condition.displayName}',
+                'Customer Return (Restocked) from Receipt #${freshReceipt.receiptNumber} • Condition: ${condition.displayName}',
             createdAt: DateTime.now(),
           );
           createdMovementId = movement.id;
@@ -595,14 +736,14 @@ class SaleRepositoryImpl implements SaleRepository {
         } else {
           final movement = StockMovement(
             id: _uuid.v4(),
-            fairId: liveReceipt.fairId,
-            bookId: item.bookId,
+            fairId: freshReceipt.fairId,
+            bookId: freshItem.bookId,
             quantity: 0,
             movementType: StockMovementType.damaged,
             referenceId: receiptId,
             movementDate: DateTime.now(),
             notes:
-                'Customer Return (Damaged / Not Restocked) from Receipt #${liveReceipt.receiptNumber}',
+                'Customer Return (Damaged / Not Restocked) from Receipt #${freshReceipt.receiptNumber}',
             createdAt: DateTime.now(),
           );
           createdMovementId = movement.id;
@@ -614,7 +755,7 @@ class SaleRepositoryImpl implements SaleRepository {
         // B. Payment Record (Refund disbursement)
         final refundPayment = PaymentRecord(
           id: _uuid.v4(),
-          fairId: liveReceipt.fairId,
+          fairId: freshReceipt.fairId,
           amountPaise: refundAmountPaise,
           paymentMethod: freshAcc.accountType,
           paymentDate: DateTime.now(),
@@ -622,7 +763,7 @@ class SaleRepositoryImpl implements SaleRepository {
           relatedEntityType: 'sale',
           relatedEntityId: receiptId,
           notes:
-              'Customer return refund ($returnQuantity copy/copies of "${item.bookTitle}"): $reason',
+              'Customer return refund ($returnQuantity copy/copies of "${freshItem.bookTitle}"): $reason',
           createdAt: DateTime.now(),
         );
         createdPaymentId = refundPayment.id;
@@ -633,7 +774,7 @@ class SaleRepositoryImpl implements SaleRepository {
         // C. Account Transaction (Outflow)
         final tx = AccountTransaction(
           id: _uuid.v4(),
-          fairId: liveReceipt.fairId,
+          fairId: freshReceipt.fairId,
           accountId: refundAccountId,
           transactionType: 'sale_refund',
           direction: 'outflow',
@@ -642,7 +783,7 @@ class SaleRepositoryImpl implements SaleRepository {
           referenceType: 'sale_receipt',
           referenceId: receiptId,
           description:
-              'Refund for Receipt #${liveReceipt.receiptNumber} (${item.bookTitle})',
+              'Refund for Receipt #${freshReceipt.receiptNumber} (${freshItem.bookTitle})',
           createdAt: DateTime.now(),
         );
         createdTxId = tx.id;
@@ -661,8 +802,8 @@ class SaleRepositoryImpl implements SaleRepository {
         accountDebited = true;
 
         // D. Update SaleItem
-        final updatedItem = item.copyWith(
-          returnedQuantity: item.returnedQuantity + returnQuantity,
+        final updatedItem = freshItem.copyWith(
+          returnedQuantity: freshItem.returnedQuantity + returnQuantity,
         );
         await salesDataSource.updateSaleItem(
           SaleItemModel.fromEntity(updatedItem),
@@ -670,14 +811,14 @@ class SaleRepositoryImpl implements SaleRepository {
 
         // E. Update SaleReceipt
         final newTotalRefunded =
-            liveReceipt.refundedAmountPaise + refundAmountPaise;
-        final newStatus = newTotalRefunded >= liveReceipt.totalAmountPaise
+            freshReceipt.refundedAmountPaise + refundAmountPaise;
+        final newStatus = newTotalRefunded >= freshReceipt.totalAmountPaise
             ? 'fully_refunded'
             : 'partially_refunded';
 
         final existingReturns = () {
           try {
-            return jsonDecode(liveReceipt.returnsJson) as List<dynamic>;
+            return jsonDecode(freshReceipt.returnsJson) as List<dynamic>;
           } catch (_) {
             return <dynamic>[];
           }
@@ -686,7 +827,7 @@ class SaleRepositoryImpl implements SaleRepository {
         final returnEntry = {
           'returnId': _uuid.v4(),
           'saleItemId': saleItemId,
-          'bookTitle': item.bookTitle,
+          'bookTitle': freshItem.bookTitle,
           'returnQuantity': returnQuantity,
           'condition': condition.name,
           'isRestocked': isRestocked,
@@ -700,7 +841,7 @@ class SaleRepositoryImpl implements SaleRepository {
           returnEntry,
         ]);
 
-        final updatedReceipt = liveReceipt.copyWith(
+        final updatedReceipt = freshReceipt.copyWith(
           refundedAmountPaise: newTotalRefunded,
           paymentStatus: newStatus,
           returnsJson: updatedReturnsJson,
@@ -708,6 +849,34 @@ class SaleRepositoryImpl implements SaleRepository {
         await salesDataSource.updateReceipt(
           SaleReceiptModel.fromEntity(updatedReceipt),
         );
+
+        // Persist created transaction, payment, and movement IDs in journal operation for recovery corroboration
+        final journalOp = coordinator.journalDataSource.getOperationById(opId);
+        if (journalOp != null) {
+          final updatedPayload = Map<String, dynamic>.from(journalOp.payload);
+          updatedPayload['transactionId'] = createdTxId;
+          updatedPayload['paymentId'] = createdPaymentId;
+          updatedPayload['stockMovementId'] = createdMovementId;
+          final updatedOp = FinancialOperationModel(
+            id: journalOp.id,
+            fairId: journalOp.fairId,
+            operationType: journalOp.operationType,
+            status: journalOp.status,
+            idempotencyKey: journalOp.idempotencyKey,
+            requestFingerprint: journalOp.requestFingerprint,
+            amountPaise: journalOp.amountPaise,
+            sourceAccountId: journalOp.sourceAccountId,
+            targetAccountId: journalOp.targetAccountId,
+            primaryEntityId: journalOp.primaryEntityId,
+            secondaryEntityId: journalOp.secondaryEntityId,
+            payloadJson: jsonEncode(updatedPayload),
+            attemptNumber: journalOp.attemptNumber,
+            parentOperationId: journalOp.parentOperationId,
+            createdAtEpoch: journalOp.createdAtEpoch,
+            updatedAtEpoch: DateTime.now().millisecondsSinceEpoch,
+          );
+          await coordinator.journalDataSource.saveOperation(updatedOp);
+        }
 
         // Audit Log
         try {
@@ -818,5 +987,22 @@ class SaleRepositoryImpl implements SaleRepository {
       }
       return list;
     });
+  }
+
+  @override
+  Future<List<SaleItem>> getProvisionalSaleItems({
+    required String fairId,
+  }) async {
+    final receipts = await getAllReceipts(fairId: fairId);
+    final provisionalItems = <SaleItem>[];
+    for (final receipt in receipts) {
+      final items = await getItemsForReceipt(receipt.id);
+      for (final item in items) {
+        if (item.isCostProvisional || item.unitCostPaise <= 0) {
+          provisionalItems.add(item);
+        }
+      }
+    }
+    return provisionalItems;
   }
 }

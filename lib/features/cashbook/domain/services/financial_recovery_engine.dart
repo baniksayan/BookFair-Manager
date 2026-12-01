@@ -10,6 +10,7 @@ import '../../data/models/financial_operation_model.dart';
 import '../../../expenses/data/models/expense_model.dart';
 import '../../../inventory/data/models/purchase_batch_model.dart';
 import '../../../payments/data/models/payment_record_model.dart';
+import '../../../settlement/data/models/inventory_transfer_model.dart';
 import 'financial_operation_coordinator.dart';
 
 /// Recovers, corroborates, and reconciles interrupted financial operations upon application launch.
@@ -74,6 +75,33 @@ class FinancialRecoveryEngine {
         break;
       case 'sale_return_refund':
         await _reconcileSaleReturnRefund(op);
+        break;
+      case 'partner_contribution':
+        await _reconcilePartnerContribution(op);
+        break;
+      case 'partner_non_cash_contribution':
+        await _reconcilePartnerNonCashContribution(op);
+        break;
+      case 'partner_loan_disbursement':
+        await _reconcilePartnerLoanDisbursement(op);
+        break;
+      case 'partner_loan_repayment':
+        await _reconcilePartnerLoanRepayment(op);
+        break;
+      case 'partner_profit_distribution':
+        await _reconcilePartnerProfitDistribution(op);
+        break;
+      case 'inventory_transfer':
+        await _reconcileInventoryTransfer(op);
+        break;
+      case 'cancel_inventory_transfer':
+        await _reconcileCancelInventoryTransfer(op);
+        break;
+      case 'provisional_cost_resolution':
+        await _reconcileProvisionalCostResolution(op);
+        break;
+      case 'fair_closing':
+        await _reconcileFairClosing(op);
         break;
       default:
         // Unknown operation type: safely roll back
@@ -542,16 +570,35 @@ class FinancialRecoveryEngine {
     final rawAccIds = payload['accountIds'] as List<dynamic>? ?? const [];
     final accountIds = rawAccIds.map((e) => e.toString()).toList();
 
+    // Corroborate by exact IDs if stored, and cross-reference by receiptId
+    final txsForReceipt = db.accountTransactions.values
+        .where(
+          (t) =>
+              t.referenceId == receiptId &&
+              t.transactionType != 'void_abandoned',
+        )
+        .toList();
+    final paysForReceipt = db.paymentRecords.values
+        .where(
+          (p) =>
+              p.relatedEntityId == receiptId &&
+              p.relatedEntityType != 'void_abandoned',
+        )
+        .toList();
+    final mvsForReceipt = db.stockMovements.values
+        .where((m) => m.referenceId == receiptId)
+        .toList();
+
+    final txTotal = txsForReceipt.fold<int>(0, (s, t) => s + t.amountPaise);
+    final payTotal = paysForReceipt.fold<int>(0, (s, p) => s + p.amountPaise);
+
     final allItemsExist =
         itemIds.isNotEmpty &&
         itemIds.every((id) => db.saleItems.containsKey(id));
-    final allTxsExist = txIds.every(
-      (id) => db.accountTransactions.containsKey(id),
-    );
-    final allPaysExist = payIds.every(
-      (id) => db.paymentRecords.containsKey(id),
-    );
-    final allMvsExist = mvIds.every((id) => db.stockMovements.containsKey(id));
+    final allTxsExist = txsForReceipt.isNotEmpty && txTotal == op.amountPaise;
+    final allPaysExist =
+        paysForReceipt.isNotEmpty && payTotal == op.amountPaise;
+    final allMvsExist = mvsForReceipt.length >= itemIds.length;
 
     if (receipt != null &&
         allItemsExist &&
@@ -644,6 +691,35 @@ class FinancialRecoveryEngine {
         await db.accountTransactions.put(voided.id, voided);
       }
 
+      // Also void any orphaned payment records referencing receiptId
+      final orphanedPays = db.paymentRecords.values
+          .where(
+            (p) =>
+                p.relatedEntityId == receiptId &&
+                p.relatedEntityType != 'void_abandoned',
+          )
+          .toList();
+      for (final pay in orphanedPays) {
+        final voidedPay = PaymentRecordModel(
+          id: pay.id,
+          fairId: pay.fairId,
+          amountPaise: pay.amountPaise,
+          paymentMethod: pay.paymentMethod,
+          paymentDateEpoch: pay.paymentDateEpoch,
+          accountId: pay.accountId,
+          payerPartnerId: pay.payerPartnerId,
+          recipientPartnerId: pay.recipientPartnerId,
+          supplierId: pay.supplierId,
+          referenceNumber: pay.referenceNumber,
+          relatedEntityType: 'void_abandoned',
+          relatedEntityId: pay.relatedEntityId,
+          notes:
+              '[VOID_ABANDONED: origType=${pay.relatedEntityType}, op=${op.id}] ${pay.notes}',
+          createdAtEpoch: pay.createdAtEpoch,
+        );
+        await db.paymentRecords.put(voidedPay.id, voidedPay);
+      }
+
       for (final itemId in itemIds) {
         await db.saleItems.delete(itemId);
       }
@@ -660,14 +736,40 @@ class FinancialRecoveryEngine {
   // --- 10. Sale Return Refund ---
   Future<void> _reconcileSaleReturnRefund(FinancialOperationModel op) async {
     final payload = op.payload;
+    final receiptId = op.primaryEntityId;
     final txId = payload['transactionId'] as String?;
     final payId = payload['paymentId'] as String?;
     final mvId = payload['stockMovementId'] as String?;
     final refundAccountId =
         op.sourceAccountId ?? payload['refundAccountId'] as String?;
 
-    final tx = txId != null ? db.accountTransactions.get(txId) : null;
-    final pay = payId != null ? db.paymentRecords.get(payId) : null;
+    AccountTransactionModel? tx = txId != null
+        ? db.accountTransactions.get(txId)
+        : null;
+    tx ??= db.accountTransactions.values
+        .cast<AccountTransactionModel?>()
+        .firstWhere(
+          (t) =>
+              t?.referenceId == receiptId &&
+              t?.transactionType == 'sale_refund' &&
+              t?.amountPaise == op.amountPaise &&
+              t?.accountId == refundAccountId &&
+              t?.transactionType != 'void_abandoned',
+          orElse: () => null,
+        );
+
+    PaymentRecordModel? pay = payId != null
+        ? db.paymentRecords.get(payId)
+        : null;
+    pay ??= db.paymentRecords.values.cast<PaymentRecordModel?>().firstWhere(
+      (p) =>
+          p?.relatedEntityId == receiptId &&
+          p?.relatedEntityType == 'sale' &&
+          p?.amountPaise == op.amountPaise &&
+          p?.accountId == refundAccountId &&
+          p?.relatedEntityType != 'void_abandoned',
+      orElse: () => null,
+    );
 
     if (tx != null && pay != null && tx.transactionType != 'void_abandoned') {
       if (refundAccountId != null) {
@@ -854,6 +956,375 @@ class FinancialRecoveryEngine {
       createdAtEpoch: batch.createdAtEpoch,
     );
     await db.purchaseBatches.put(updated.id, updated);
+  }
+
+  // --- 11. Partner Contribution ---
+  Future<void> _reconcilePartnerContribution(FinancialOperationModel op) async {
+    final payload = op.payload;
+    final investmentId = op.primaryEntityId;
+    final paymentId = payload['paymentId'] as String?;
+    final txId = payload['txId'] as String?;
+    final accountId = op.targetAccountId;
+
+    final investment = db.investments.get(investmentId);
+    final tx = txId != null ? db.accountTransactions.get(txId) : null;
+    final payment = paymentId != null ? db.paymentRecords.get(paymentId) : null;
+
+    if (investment != null &&
+        tx != null &&
+        tx.transactionType != 'void_abandoned') {
+      if (accountId != null) await _reprojectAccountBalance(accountId);
+      await _markCommitted(op);
+    } else {
+      if (tx != null && tx.transactionType != 'void_abandoned') {
+        final voided = AccountTransactionModel(
+          id: tx.id,
+          fairId: tx.fairId,
+          accountId: tx.accountId,
+          transactionType: 'void_abandoned',
+          direction: tx.direction,
+          amountPaise: tx.amountPaise,
+          transactionDateEpoch: tx.transactionDateEpoch,
+          referenceType: 'void_abandoned',
+          referenceId: tx.referenceId,
+          description: '[VOID_ABANDONED] ${tx.description}',
+          createdAtEpoch: tx.createdAtEpoch,
+        );
+        await db.accountTransactions.put(voided.id, voided);
+      }
+      if (payment != null && payment.relatedEntityType != 'void_abandoned') {
+        final voidedPay = PaymentRecordModel(
+          id: payment.id,
+          fairId: payment.fairId,
+          amountPaise: payment.amountPaise,
+          paymentMethod: payment.paymentMethod,
+          paymentDateEpoch: payment.paymentDateEpoch,
+          accountId: payment.accountId,
+          payerPartnerId: payment.payerPartnerId,
+          recipientPartnerId: payment.recipientPartnerId,
+          supplierId: payment.supplierId,
+          referenceNumber: payment.referenceNumber,
+          relatedEntityType: 'void_abandoned',
+          relatedEntityId: payment.relatedEntityId,
+          notes: '[VOID_ABANDONED] ${payment.notes}',
+          createdAtEpoch: payment.createdAtEpoch,
+        );
+        await db.paymentRecords.put(voidedPay.id, voidedPay);
+      }
+      if (investment != null) {
+        await db.investments.delete(investment.id);
+      }
+      if (accountId != null) await _reprojectAccountBalance(accountId);
+      await _markRolledBack(op, 'Incomplete partner contribution on disk');
+    }
+  }
+
+  // --- 11b. Partner Non-Cash Contribution ---
+  Future<void> _reconcilePartnerNonCashContribution(
+    FinancialOperationModel op,
+  ) async {
+    final investmentId = op.primaryEntityId;
+    final investment = db.investments.get(investmentId);
+    if (investment != null) {
+      await _markCommitted(op);
+    } else {
+      await _markRolledBack(op, 'Non-cash investment not found on disk');
+    }
+  }
+
+  // --- 12. Partner Loan Disbursement ---
+  Future<void> _reconcilePartnerLoanDisbursement(
+    FinancialOperationModel op,
+  ) async {
+    final payload = op.payload;
+    final loanId = op.primaryEntityId;
+    final paymentId = payload['paymentId'] as String?;
+    final txId = payload['txId'] as String?;
+    final accountId = op.targetAccountId;
+
+    final loan = db.partnerLoans.get(loanId);
+    final tx = txId != null ? db.accountTransactions.get(txId) : null;
+    final payment = paymentId != null ? db.paymentRecords.get(paymentId) : null;
+
+    if (loan != null &&
+        (accountId == null ||
+            (tx != null && tx.transactionType != 'void_abandoned'))) {
+      if (accountId != null) await _reprojectAccountBalance(accountId);
+      await _markCommitted(op);
+    } else {
+      if (tx != null && tx.transactionType != 'void_abandoned') {
+        final voided = AccountTransactionModel(
+          id: tx.id,
+          fairId: tx.fairId,
+          accountId: tx.accountId,
+          transactionType: 'void_abandoned',
+          direction: tx.direction,
+          amountPaise: tx.amountPaise,
+          transactionDateEpoch: tx.transactionDateEpoch,
+          referenceType: 'void_abandoned',
+          referenceId: tx.referenceId,
+          description: '[VOID_ABANDONED] ${tx.description}',
+          createdAtEpoch: tx.createdAtEpoch,
+        );
+        await db.accountTransactions.put(voided.id, voided);
+      }
+      if (payment != null && payment.relatedEntityType != 'void_abandoned') {
+        final voidedPay = PaymentRecordModel(
+          id: payment.id,
+          fairId: payment.fairId,
+          amountPaise: payment.amountPaise,
+          paymentMethod: payment.paymentMethod,
+          paymentDateEpoch: payment.paymentDateEpoch,
+          accountId: payment.accountId,
+          payerPartnerId: payment.payerPartnerId,
+          recipientPartnerId: payment.recipientPartnerId,
+          supplierId: payment.supplierId,
+          referenceNumber: payment.referenceNumber,
+          relatedEntityType: 'void_abandoned',
+          relatedEntityId: payment.relatedEntityId,
+          notes: '[VOID_ABANDONED] ${payment.notes}',
+          createdAtEpoch: payment.createdAtEpoch,
+        );
+        await db.paymentRecords.put(voidedPay.id, voidedPay);
+      }
+      if (loan != null) {
+        await db.partnerLoans.delete(loan.id);
+      }
+      if (accountId != null) await _reprojectAccountBalance(accountId);
+      await _markRolledBack(op, 'Incomplete partner loan disbursement on disk');
+    }
+  }
+
+  // --- 13. Partner Loan Repayment ---
+  Future<void> _reconcilePartnerLoanRepayment(
+    FinancialOperationModel op,
+  ) async {
+    final payload = op.payload;
+    final loanId = op.primaryEntityId;
+    final paymentId = payload['paymentId'] as String?;
+    final txId = payload['txId'] as String?;
+    final accountId = op.sourceAccountId;
+
+    final loan = db.partnerLoans.get(loanId);
+    final tx = txId != null ? db.accountTransactions.get(txId) : null;
+    final payment = paymentId != null ? db.paymentRecords.get(paymentId) : null;
+
+    if (loan != null &&
+        tx != null &&
+        tx.transactionType != 'void_abandoned' &&
+        payment != null) {
+      if (accountId != null) await _reprojectAccountBalance(accountId);
+      await _markCommitted(op);
+    } else {
+      if (tx != null && tx.transactionType != 'void_abandoned') {
+        final voided = AccountTransactionModel(
+          id: tx.id,
+          fairId: tx.fairId,
+          accountId: tx.accountId,
+          transactionType: 'void_abandoned',
+          direction: tx.direction,
+          amountPaise: tx.amountPaise,
+          transactionDateEpoch: tx.transactionDateEpoch,
+          referenceType: 'void_abandoned',
+          referenceId: tx.referenceId,
+          description: '[VOID_ABANDONED] ${tx.description}',
+          createdAtEpoch: tx.createdAtEpoch,
+        );
+        await db.accountTransactions.put(voided.id, voided);
+      }
+      if (payment != null && payment.relatedEntityType != 'void_abandoned') {
+        final voidedPay = PaymentRecordModel(
+          id: payment.id,
+          fairId: payment.fairId,
+          amountPaise: payment.amountPaise,
+          paymentMethod: payment.paymentMethod,
+          paymentDateEpoch: payment.paymentDateEpoch,
+          accountId: payment.accountId,
+          payerPartnerId: payment.payerPartnerId,
+          recipientPartnerId: payment.recipientPartnerId,
+          supplierId: payment.supplierId,
+          referenceNumber: payment.referenceNumber,
+          relatedEntityType: 'void_abandoned',
+          relatedEntityId: payment.relatedEntityId,
+          notes: '[VOID_ABANDONED] ${payment.notes}',
+          createdAtEpoch: payment.createdAtEpoch,
+        );
+        await db.paymentRecords.put(voidedPay.id, voidedPay);
+      }
+      if (accountId != null) await _reprojectAccountBalance(accountId);
+      await _markRolledBack(op, 'Incomplete partner loan repayment on disk');
+    }
+  }
+
+  // --- 14. Partner Profit Distribution ---
+  Future<void> _reconcilePartnerProfitDistribution(
+    FinancialOperationModel op,
+  ) async {
+    final payload = op.payload;
+    final paymentId = payload['paymentId'] as String?;
+    final txId = payload['txId'] as String?;
+    final accountId = op.sourceAccountId;
+
+    final tx = txId != null ? db.accountTransactions.get(txId) : null;
+    final payment = paymentId != null ? db.paymentRecords.get(paymentId) : null;
+
+    if (tx != null &&
+        tx.transactionType != 'void_abandoned' &&
+        payment != null) {
+      if (accountId != null) await _reprojectAccountBalance(accountId);
+      await _markCommitted(op);
+    } else {
+      if (tx != null && tx.transactionType != 'void_abandoned') {
+        final voided = AccountTransactionModel(
+          id: tx.id,
+          fairId: tx.fairId,
+          accountId: tx.accountId,
+          transactionType: 'void_abandoned',
+          direction: tx.direction,
+          amountPaise: tx.amountPaise,
+          transactionDateEpoch: tx.transactionDateEpoch,
+          referenceType: 'void_abandoned',
+          referenceId: tx.referenceId,
+          description: '[VOID_ABANDONED] ${tx.description}',
+          createdAtEpoch: tx.createdAtEpoch,
+        );
+        await db.accountTransactions.put(voided.id, voided);
+      }
+      if (payment != null && payment.relatedEntityType != 'void_abandoned') {
+        final voidedPay = PaymentRecordModel(
+          id: payment.id,
+          fairId: payment.fairId,
+          amountPaise: payment.amountPaise,
+          paymentMethod: payment.paymentMethod,
+          paymentDateEpoch: payment.paymentDateEpoch,
+          accountId: payment.accountId,
+          payerPartnerId: payment.payerPartnerId,
+          recipientPartnerId: payment.recipientPartnerId,
+          supplierId: payment.supplierId,
+          referenceNumber: payment.referenceNumber,
+          relatedEntityType: 'void_abandoned',
+          relatedEntityId: payment.relatedEntityId,
+          notes: '[VOID_ABANDONED] ${payment.notes}',
+          createdAtEpoch: payment.createdAtEpoch,
+        );
+        await db.paymentRecords.put(voidedPay.id, voidedPay);
+      }
+      if (accountId != null) await _reprojectAccountBalance(accountId);
+      await _markRolledBack(
+        op,
+        'Incomplete partner profit distribution on disk',
+      );
+    }
+  }
+
+  // --- 15. Inventory Transfer ---
+  Future<void> _reconcileInventoryTransfer(FinancialOperationModel op) async {
+    final transferId = op.primaryEntityId;
+    final payload = op.payload;
+    final sourceMovementIds =
+        (payload['sourceMovementIds'] as List?)?.cast<String>() ?? [];
+    final destMovementIds =
+        (payload['destMovementIds'] as List?)?.cast<String>() ?? [];
+
+    final transfer = db.inventoryTransfers.get(transferId);
+    final allSourcePresent = sourceMovementIds.every(
+      (id) => db.stockMovements.containsKey(id),
+    );
+    final allDestPresent = destMovementIds.every(
+      (id) => db.stockMovements.containsKey(id),
+    );
+
+    if (transfer != null && allSourcePresent && allDestPresent) {
+      await _markCommitted(op);
+    } else {
+      for (final id in sourceMovementIds) {
+        await db.stockMovements.delete(id);
+      }
+      for (final id in destMovementIds) {
+        await db.stockMovements.delete(id);
+      }
+      if (transfer != null) {
+        await db.inventoryTransfers.delete(transfer.id);
+      }
+      await _markRolledBack(op, 'Incomplete inventory transfer on disk');
+    }
+  }
+
+  // --- 15b. Cancel Inventory Transfer ---
+  Future<void> _reconcileCancelInventoryTransfer(
+    FinancialOperationModel op,
+  ) async {
+    final transferId = op.primaryEntityId;
+    final payload = op.payload;
+    final revDestMoveIds =
+        (payload['revDestMoveIds'] as List?)?.cast<String>() ?? [];
+    final revSourceMoveIds =
+        (payload['revSourceMoveIds'] as List?)?.cast<String>() ?? [];
+
+    final transfer = db.inventoryTransfers.get(transferId);
+    final allDestPresent = revDestMoveIds.every(
+      (id) => db.stockMovements.containsKey(id),
+    );
+    final allSourcePresent = revSourceMoveIds.every(
+      (id) => db.stockMovements.containsKey(id),
+    );
+
+    if (transfer != null &&
+        transfer.status == 'cancelled' &&
+        allDestPresent &&
+        allSourcePresent) {
+      await _markCommitted(op);
+    } else {
+      for (final id in revDestMoveIds) {
+        await db.stockMovements.delete(id);
+      }
+      for (final id in revSourceMoveIds) {
+        await db.stockMovements.delete(id);
+      }
+      if (transfer != null && transfer.status == 'cancelled') {
+        final restored = InventoryTransferModel(
+          id: transfer.id,
+          sourceFairId: transfer.sourceFairId,
+          destinationFairId: transfer.destinationFairId,
+          transferDateEpoch: transfer.transferDateEpoch,
+          responsiblePartnerId: transfer.responsiblePartnerId,
+          status: 'completed',
+          itemsJson: transfer.itemsJson,
+          notes: transfer.notes,
+          approvedByPartnerId: transfer.approvedByPartnerId,
+          sourceMovementIds: transfer.sourceMovementIds,
+          destinationMovementIds: transfer.destinationMovementIds,
+          createdAtEpoch: transfer.createdAtEpoch,
+          updatedAtEpoch: DateTime.now().millisecondsSinceEpoch,
+        );
+        await db.inventoryTransfers.put(restored.id, restored);
+      }
+      await _markRolledBack(op, 'Incomplete transfer cancellation on disk');
+    }
+  }
+
+  // --- 16. Provisional Cost Resolution ---
+  Future<void> _reconcileProvisionalCostResolution(
+    FinancialOperationModel op,
+  ) async {
+    final resolutionId = op.primaryEntityId;
+    final resolution = db.provisionalCostResolutions.get(resolutionId);
+    if (resolution != null) {
+      await _markCommitted(op);
+    } else {
+      await _markRolledBack(op, 'Missing provisional cost resolution on disk');
+    }
+  }
+
+  // --- 17. Fair Closing ---
+  Future<void> _reconcileFairClosing(FinancialOperationModel op) async {
+    final snapshotId = op.primaryEntityId;
+    final snapshot = db.fairClosingSnapshots.get(snapshotId);
+    if (snapshot != null) {
+      await _markCommitted(op);
+    } else {
+      await _markRolledBack(op, 'Missing fair closing snapshot on disk');
+    }
   }
 
   Future<void> _markCommitted(FinancialOperationModel op) async {

@@ -110,7 +110,7 @@ class PaymentRailDraft {
 /// Immutable state holding POS cart contents, discounts, and customer details.
 class PosCartState {
   const PosCartState({
-    this.fairId = 'global',
+    this.fairId = '',
     this.cashierId,
     this.cashierName = 'Stall Volunteer',
     this.items = const [],
@@ -216,8 +216,20 @@ class PosCartViewModel extends Notifier<PosCartState> {
     int quantity = 1,
     int? customSellingPricePaise,
   }) async {
+    if (state.fairId.trim().isEmpty || state.fairId == 'global') {
+      state = state.copyWith(
+        validationErrors: {
+          'fair': 'Cannot add items to cart without an active Fair selected.',
+        },
+      );
+      return;
+    }
+
     final inventoryRepo = ref.read(inventoryRepositoryProvider);
-    final available = await inventoryRepo.getAvailableStockForBook(book.id);
+    final available = await inventoryRepo.getAvailableStockForBook(
+      book.id,
+      fairId: state.fairId,
+    );
 
     // Fetch weighted average acquisition cost for this book title
     final batches = await inventoryRepo.getAllPurchaseBatches(
@@ -380,6 +392,15 @@ class PosCartViewModel extends Notifier<PosCartState> {
     int? tenderedAmountPaise,
     int? changeAmountPaise,
   }) async {
+    if (state.fairId.trim().isEmpty || state.fairId == 'global') {
+      state = state.copyWith(
+        validationErrors: {
+          'fair': 'POS sale must belong to a valid active fair. Fair ID is missing.',
+        },
+      );
+      return null;
+    }
+
     if (state.items.isEmpty) {
       state = state.copyWith(
         validationErrors: {'items': 'Cart is empty. Add at least one book.'},

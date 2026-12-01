@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../app/router/route_names.dart';
 
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
@@ -16,8 +19,10 @@ import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/responsive_layout.dart';
+import '../../../book_fairs/presentation/view_models/book_fair_providers.dart';
 import '../../../cashbook/presentation/view_models/cashbook_providers.dart';
 import '../../../inventory/domain/entities/book.dart';
+import '../../../reports/domain/models/report_data_models.dart';
 import '../../domain/entities/sale_item.dart';
 import '../../domain/entities/sale_receipt.dart';
 import '../view_models/sales_providers.dart';
@@ -347,6 +352,33 @@ class _SaleReceiptDetailsScreenState
       appBar: AppBar(
         title: const Text('Receipt Details'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.print_outlined),
+            tooltip: 'Thermal Print & POS Receipt',
+            onPressed: () {
+              receiptAsync.whenData((receipt) async {
+                if (receipt != null) {
+                  final fair = await ref
+                      .read(bookFairRepositoryProvider)
+                      .getBookFairById(receipt.fairId);
+                  if (fair != null && context.mounted) {
+                    context.pushNamed(
+                      RouteNames.receiptPreview,
+                      extra: ReceiptReportData(
+                        fair: fair,
+                        receipt: receipt,
+                        isRefundReceipt: receipt.paymentStatus == 'refunded',
+                        customerName: receipt.customerName,
+                        customerPhone: receipt.customerPhone,
+                        cashierName: receipt.cashierName,
+                        generatedAt: DateTime.now(),
+                      ),
+                    );
+                  }
+                }
+              });
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.share_outlined),
             tooltip: 'Share Receipt',

@@ -571,8 +571,9 @@ void main() {
         await DatabaseInitializer.initTest(path: tempDir.path);
 
         final testMetaBox = Hive.box<dynamic>(DatabaseConstants.metadataBox);
-        // Set to 6 and verify schema check does not downgrade it to 5
-        await testMetaBox.put(DatabaseConstants.schemaVersionKey, 6);
+        // Set to higher version and verify schema check does not downgrade it
+        final higherVersion = DatabaseConstants.currentSchemaVersion + 1;
+        await testMetaBox.put(DatabaseConstants.schemaVersionKey, higherVersion);
 
         // Close and re-open to trigger _verifyAndMigrateSchema
         await DatabaseInitializer.close();
@@ -587,8 +588,8 @@ void main() {
 
         expect(
           storedVersion,
-          6,
-          reason: 'Database schema version 6 must be preserved and never downgraded to 5',
+          higherVersion,
+          reason: 'Database schema version $higherVersion must be preserved and never downgraded',
         );
       } finally {
         await DatabaseInitializer.close();

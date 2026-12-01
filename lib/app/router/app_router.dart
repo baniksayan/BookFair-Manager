@@ -30,7 +30,23 @@ import '../../features/sales/presentation/screens/sale_receipt_details_screen.da
 import '../../features/sales/presentation/screens/sales_history_screen.dart';
 import '../../features/sales/presentation/screens/seller_book_search_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
+import '../../features/settlement/presentation/screens/daily_cash_reconciliation_screen.dart';
+import '../../features/settlement/presentation/screens/fair_closing_wizard_screen.dart';
+import '../../features/settlement/presentation/screens/fair_settlement_dashboard_screen.dart';
+import '../../features/settlement/presentation/screens/inventory_carry_forward_screen.dart';
+import '../../features/settlement/presentation/screens/partner_loan_management_screen.dart';
+import '../../features/settlement/presentation/screens/profit_sharing_agreement_screen.dart';
+import '../../features/settlement/presentation/screens/provisional_cost_reconciliation_screen.dart';
 import '../../features/shell/presentation/screens/main_shell_screen.dart';
+import '../../features/reports/domain/models/report_data_models.dart';
+import '../../features/reports/domain/models/report_type.dart';
+import '../../features/reports/presentation/screens/receipt_preview_screen.dart';
+import '../../features/reports/presentation/screens/report_preview_screen.dart';
+import '../../features/reports/presentation/screens/reports_dashboard_screen.dart';
+import '../../features/reports/presentation/screens/thermal_printer_management_screen.dart';
+import '../../features/sync/presentation/screens/conflict_resolution_screen.dart';
+import '../../features/sync/presentation/screens/data_exchange_hub_screen.dart';
+import '../../features/sync/presentation/screens/exchange_history_screen.dart';
 import 'route_names.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
@@ -353,6 +369,165 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final fairId = state.uri.queryParameters['fairId'];
           return SellerBookSearchScreen(fairId: fairId);
         },
+      ),
+
+      // --- Stage 06 Partner Settlement, Profit Distribution & Fair Closing Routes ---
+
+      // Settlement Dashboard
+      GoRoute(
+        path: RoutePaths.settlementDashboard,
+        name: RouteNames.settlementDashboard,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const FairSettlementDashboardScreen(),
+      ),
+
+      // Daily Cash Reconciliation
+      GoRoute(
+        path: RoutePaths.dailyCashReconciliation,
+        name: RouteNames.dailyCashReconciliation,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final fairId =
+              (state.extra as String?) ??
+              state.uri.queryParameters['fairId'] ??
+              '';
+          return DailyCashReconciliationScreen(fairId: fairId);
+        },
+      ),
+
+      // Profit Sharing Agreement
+      GoRoute(
+        path: RoutePaths.profitSharingAgreement,
+        name: RouteNames.profitSharingAgreement,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final fairId =
+              (state.extra as String?) ??
+              state.uri.queryParameters['fairId'] ??
+              '';
+          return ProfitSharingAgreementScreen(fairId: fairId);
+        },
+      ),
+
+      // Provisional Cost Reconciliation
+      GoRoute(
+        path: RoutePaths.provisionalCostReconciliation,
+        name: RouteNames.provisionalCostReconciliation,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final fairId =
+              (state.extra as String?) ??
+              state.uri.queryParameters['fairId'] ??
+              '';
+          return ProvisionalCostReconciliationScreen(fairId: fairId);
+        },
+      ),
+
+      // Fair Closing Wizard
+      GoRoute(
+        path: RoutePaths.fairClosingWizard,
+        name: RouteNames.fairClosingWizard,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final fairId =
+              (state.extra as String?) ??
+              state.uri.queryParameters['fairId'] ??
+              '';
+          return FairClosingWizardScreen(fairId: fairId);
+        },
+      ),
+
+      // Inventory Carry-Forward (Transfer)
+      GoRoute(
+        path: RoutePaths.inventoryCarryForward,
+        name: RouteNames.inventoryCarryForward,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final sourceFairId =
+              (state.extra as String?) ??
+              state.uri.queryParameters['sourceFairId'] ??
+              '';
+          return InventoryCarryForwardScreen(sourceFairId: sourceFairId);
+        },
+      ),
+
+      // Partner Loans Management
+      GoRoute(
+        path: RoutePaths.partnerLoans,
+        name: RouteNames.partnerLoans,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final fairId =
+              (state.extra as String?) ??
+              state.uri.queryParameters['fairId'] ??
+              '';
+          return PartnerLoanManagementScreen(fairId: fairId);
+        },
+      ),
+
+      // --- Stage 07 Financial Reporting, Export & Thermal Printing Routes ---
+      GoRoute(
+        path: RoutePaths.reports,
+        name: RouteNames.reports,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ReportsDashboardScreen(),
+      ),
+
+      GoRoute(
+        path: RoutePaths.reportPreview,
+        name: RouteNames.reportPreview,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>? ?? {};
+          final reportType =
+              extra['reportType'] as ReportType? ?? ReportType.fairPerformance;
+          final fairId = extra['fairId'] as String?;
+          return ReportPreviewScreen(reportType: reportType, fairId: fairId);
+        },
+      ),
+
+      GoRoute(
+        path: RoutePaths.receiptPreview,
+        name: RouteNames.receiptPreview,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final receiptData = state.extra as ReceiptReportData?;
+          if (receiptData == null) {
+            return const Scaffold(
+              body: Center(child: Text('No receipt data provided for preview')),
+            );
+          }
+          return ReceiptPreviewScreen(receiptData: receiptData);
+        },
+      ),
+
+      GoRoute(
+        path: RoutePaths.thermalPrinters,
+        name: RouteNames.thermalPrinters,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ThermalPrinterManagementScreen(),
+      ),
+
+      // --- Stage 08 Offline Data Exchange & Sync Routes ---
+      GoRoute(
+        path: RoutePaths.syncHub,
+        name: RouteNames.syncHub,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const DataExchangeHubScreen(),
+      ),
+
+      GoRoute(
+        path: RoutePaths.syncConflicts,
+        name: RouteNames.syncConflicts,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ConflictResolutionScreen(),
+      ),
+
+      GoRoute(
+        path: RoutePaths.syncHistory,
+        name: RouteNames.syncHistory,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ExchangeHistoryScreen(),
       ),
     ],
   );

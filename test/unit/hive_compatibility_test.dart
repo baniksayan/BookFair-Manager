@@ -35,7 +35,7 @@ void main() {
   });
 
   group('Hive TypeId & Database Compatibility Tests', () {
-    test('all 15 TypeIds from 0 to 14 are strictly unique and sequential', () {
+    test('all 17 TypeIds from 0 to 16 are strictly unique and sequential', () {
       final typeIds = <int>[
         DatabaseConstants.bookFairTypeId,
         DatabaseConstants.partnerTypeId,
@@ -52,13 +52,15 @@ void main() {
         DatabaseConstants.accountTransactionTypeId,
         DatabaseConstants.paymentRecordTypeId,
         DatabaseConstants.financialOperationTypeId,
+        DatabaseConstants.saleReceiptTypeId,
+        DatabaseConstants.saleItemTypeId,
       ];
 
-      expect(typeIds.length, 15);
+      expect(typeIds.length, 17);
       final uniqueSet = typeIds.toSet();
       expect(
         uniqueSet.length,
-        15,
+        17,
         reason: 'Every TypeId must be unique without collisions',
       );
 
@@ -78,9 +80,11 @@ void main() {
       expect(DatabaseConstants.accountTransactionTypeId, 12);
       expect(DatabaseConstants.paymentRecordTypeId, 13);
       expect(DatabaseConstants.financialOperationTypeId, 14);
+      expect(DatabaseConstants.saleReceiptTypeId, 15);
+      expect(DatabaseConstants.saleItemTypeId, 16);
     });
 
-    test('all 15 TypeAdapters are correctly registered in Hive', () {
+    test('all 17 TypeAdapters are correctly registered in Hive', () {
       expect(Hive.isAdapterRegistered(0), isTrue);
       expect(Hive.isAdapterRegistered(1), isTrue);
       expect(Hive.isAdapterRegistered(2), isTrue);
@@ -100,8 +104,8 @@ void main() {
       expect(Hive.isAdapterRegistered(16), isTrue);
     });
 
-    test('currentSchemaVersion is 6 and metadata migration upgrades stored version safely', () async {
-      expect(DatabaseConstants.currentSchemaVersion, 6);
+    test('currentSchemaVersion is 8 and metadata migration upgrades stored version safely', () async {
+      expect(DatabaseConstants.currentSchemaVersion, 8);
 
       final metaBox = Hive.box<dynamic>(DatabaseConstants.metadataBox);
       // Simulate existing legacy installation with schema version 4
@@ -119,7 +123,7 @@ void main() {
       }
 
       final upgraded = metaBox.get(DatabaseConstants.schemaVersionKey) as int?;
-      expect(upgraded, 6);
+      expect(upgraded, 8);
     });
 
     test('database initialization seeds and does not duplicate default categories on restart', () async {

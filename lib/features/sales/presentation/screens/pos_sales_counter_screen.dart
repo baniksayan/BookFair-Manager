@@ -235,7 +235,9 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
 
     final fairsAsync = ref.watch(bookFairsStreamProvider);
     final booksAsync = ref.watch(booksStreamProvider(_selectedFairId));
-    final stockMovementsAsync = ref.watch(stockMovementsStreamProvider(null));
+    final stockMovementsAsync = ref.watch(
+      stockMovementsStreamProvider(_selectedFairId),
+    );
     final cartState = ref.watch(posCartViewModelProvider);
 
     return Scaffold(

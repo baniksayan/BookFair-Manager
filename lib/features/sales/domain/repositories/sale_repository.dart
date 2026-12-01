@@ -39,4 +39,7 @@ abstract interface class SaleRepository {
   });
 
   Stream<List<SaleReceipt>> watchReceipts({String? fairId});
+
+  /// Retrieves all line items across sales for [fairId] that carry provisional or unverified acquisition costs.
+  Future<List<SaleItem>> getProvisionalSaleItems({required String fairId});
 }

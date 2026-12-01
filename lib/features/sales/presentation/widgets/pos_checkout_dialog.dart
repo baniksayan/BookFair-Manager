@@ -115,6 +115,7 @@ class _PosCheckoutDialogState extends ConsumerState<PosCheckoutDialog> {
   }
 
   Future<void> _handleConfirmCheckout() async {
+    if (_isProcessing) return;
     if (_accounts.isEmpty) {
       AppSnackbar.show(
         context,

@@ -50,3 +50,8 @@ class IdempotencyConflictException extends DatabaseException {
 class AccountQuarantinedException extends DatabaseException {
   const AccountQuarantinedException(super.message);
 }
+
+/// Thrown when an unauthorized user attempts an administrative, managerial, or restricted business operation.
+class UnauthorizedException extends DatabaseException {
+  const UnauthorizedException(super.message);
+}

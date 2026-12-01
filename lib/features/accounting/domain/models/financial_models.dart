@@ -21,6 +21,11 @@ class FinancialMetrics {
     this.netSalesRevenuePaise = 0,
     this.totalCogsPaise = 0,
     this.provisionalCogsPaise = 0,
+    this.provisionalSalesRevenuePaise = 0,
+    this.verifiedSalesRevenuePaise = 0,
+    this.realizedGrossProfitPaise = 0,
+    this.provisionalGrossProfitPaise = 0,
+    this.realizedNetProfitPaise = 0,
     this.grossProfitPaise = 0,
     this.grossMarginPercentage = 0.0,
     this.netProfitPaise = 0,
@@ -52,6 +57,11 @@ class FinancialMetrics {
   final int netSalesRevenuePaise;
   final int totalCogsPaise;
   final int provisionalCogsPaise;
+  final int provisionalSalesRevenuePaise;
+  final int verifiedSalesRevenuePaise;
+  final int realizedGrossProfitPaise;
+  final int provisionalGrossProfitPaise;
+  final int realizedNetProfitPaise;
   final int grossProfitPaise;
   final double grossMarginPercentage;
   final int netProfitPaise;
@@ -82,11 +92,20 @@ class FinancialMetrics {
   double get netSalesRevenue => netSalesRevenuePaise / 100.0;
   double get totalCogs => totalCogsPaise / 100.0;
   double get provisionalCogs => provisionalCogsPaise / 100.0;
+  double get provisionalSalesRevenue => provisionalSalesRevenuePaise / 100.0;
+  double get verifiedSalesRevenue => verifiedSalesRevenuePaise / 100.0;
+  double get realizedGrossProfit => realizedGrossProfitPaise / 100.0;
+  double get provisionalGrossProfit => provisionalGrossProfitPaise / 100.0;
+  double get realizedNetProfit => realizedNetProfitPaise / 100.0;
   double get grossProfit => grossProfitPaise / 100.0;
   double get netProfit => netProfitPaise / 100.0;
   double get cashSalesCollection => cashSalesCollectionPaise / 100.0;
   double get upiSalesCollection => upiSalesCollectionPaise / 100.0;
   double get otherSalesCollection => otherSalesCollectionPaise / 100.0;
+
+  /// Whether any sale was transacted with unverified or unknown acquisition cost.
+  bool get hasProvisionalCosts =>
+      provisionalCogsPaise > 0 || provisionalSalesRevenuePaise > 0;
 
   static const empty = FinancialMetrics(
     totalExpensesPaise: 0,
@@ -102,6 +121,40 @@ class FinancialMetrics {
     totalPurchaseOutlayPaise: 0,
     totalPaidPurchaseOutlayPaise: 0,
   );
+
+  Map<String, dynamic> toMap() => {
+    'totalExpensesPaise': totalExpensesPaise,
+    'paidExpensesPaise': paidExpensesPaise,
+    'outstandingExpensesPaise': outstandingExpensesPaise,
+    'totalBusinessFundsPaise': totalBusinessFundsPaise,
+    'totalCashBalancePaise': totalCashBalancePaise,
+    'totalUpiBalancePaise': totalUpiBalancePaise,
+    'totalBankBalancePaise': totalBankBalancePaise,
+    'totalPartnerReimbursementLiabilityPaise':
+        totalPartnerReimbursementLiabilityPaise,
+    'totalSupplierPayablesPaise': totalSupplierPayablesPaise,
+    'totalInvestmentPaise': totalInvestmentPaise,
+    'totalPurchaseOutlayPaise': totalPurchaseOutlayPaise,
+    'totalPaidPurchaseOutlayPaise': totalPaidPurchaseOutlayPaise,
+    'totalGrossSalesPaise': totalGrossSalesPaise,
+    'totalSalesRefundsPaise': totalSalesRefundsPaise,
+    'netSalesRevenuePaise': netSalesRevenuePaise,
+    'totalCogsPaise': totalCogsPaise,
+    'provisionalCogsPaise': provisionalCogsPaise,
+    'provisionalSalesRevenuePaise': provisionalSalesRevenuePaise,
+    'verifiedSalesRevenuePaise': verifiedSalesRevenuePaise,
+    'realizedGrossProfitPaise': realizedGrossProfitPaise,
+    'provisionalGrossProfitPaise': provisionalGrossProfitPaise,
+    'realizedNetProfitPaise': realizedNetProfitPaise,
+    'grossProfitPaise': grossProfitPaise,
+    'grossMarginPercentage': grossMarginPercentage,
+    'netProfitPaise': netProfitPaise,
+    'totalReceiptsCount': totalReceiptsCount,
+    'totalUnitsSold': totalUnitsSold,
+    'cashSalesCollectionPaise': cashSalesCollectionPaise,
+    'upiSalesCollectionPaise': upiSalesCollectionPaise,
+    'otherSalesCollectionPaise': otherSalesCollectionPaise,
+  };
 }
 
 /// Dues and reimbursement breakdown for an individual partner.

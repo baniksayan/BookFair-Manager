@@ -21,6 +21,17 @@ import '../../features/inventory/data/models/supplier_model.dart';
 import '../../features/payments/data/models/payment_record_model.dart';
 import '../../features/sales/data/models/sale_item_model.dart';
 import '../../features/sales/data/models/sale_receipt_model.dart';
+import '../../features/settlement/data/models/daily_cash_reconciliation_model.dart';
+import '../../features/settlement/data/models/fair_closing_snapshot_model.dart';
+import '../../features/settlement/data/models/inventory_transfer_model.dart';
+import '../../features/settlement/data/models/partner_loan_model.dart';
+import '../../features/settlement/data/models/partner_settlement_model.dart';
+import '../../features/settlement/data/models/profit_sharing_agreement_model.dart';
+import '../../features/settlement/data/models/provisional_cost_resolution_model.dart';
+import '../../features/sync/data/models/device_identity_model.dart';
+import '../../features/sync/data/models/exchange_package_log_model.dart';
+import '../../features/sync/data/models/sync_change_model.dart';
+import '../../features/sync/data/models/sync_conflict_model.dart';
 import 'app_database.dart';
 import 'database_constants.dart';
 import 'database_exceptions.dart';
@@ -116,6 +127,47 @@ abstract final class DatabaseInitializer {
     if (!Hive.isAdapterRegistered(DatabaseConstants.saleItemTypeId)) {
       Hive.registerAdapter(SaleItemAdapter());
     }
+    if (!Hive.isAdapterRegistered(
+      DatabaseConstants.dailyCashReconciliationTypeId,
+    )) {
+      Hive.registerAdapter(DailyCashReconciliationAdapter());
+    }
+    if (!Hive.isAdapterRegistered(
+      DatabaseConstants.profitSharingAgreementTypeId,
+    )) {
+      Hive.registerAdapter(ProfitSharingAgreementAdapter());
+    }
+    if (!Hive.isAdapterRegistered(DatabaseConstants.partnerSettlementTypeId)) {
+      Hive.registerAdapter(PartnerSettlementAdapter());
+    }
+    if (!Hive.isAdapterRegistered(
+      DatabaseConstants.provisionalCostResolutionTypeId,
+    )) {
+      Hive.registerAdapter(ProvisionalCostResolutionAdapter());
+    }
+    if (!Hive.isAdapterRegistered(DatabaseConstants.inventoryTransferTypeId)) {
+      Hive.registerAdapter(InventoryTransferAdapter());
+    }
+    if (!Hive.isAdapterRegistered(
+      DatabaseConstants.fairClosingSnapshotTypeId,
+    )) {
+      Hive.registerAdapter(FairClosingSnapshotAdapter());
+    }
+    if (!Hive.isAdapterRegistered(DatabaseConstants.partnerLoanTypeId)) {
+      Hive.registerAdapter(PartnerLoanAdapter());
+    }
+    if (!Hive.isAdapterRegistered(DatabaseConstants.deviceIdentityTypeId)) {
+      Hive.registerAdapter(DeviceIdentityAdapter());
+    }
+    if (!Hive.isAdapterRegistered(DatabaseConstants.syncChangeTypeId)) {
+      Hive.registerAdapter(SyncChangeAdapter());
+    }
+    if (!Hive.isAdapterRegistered(DatabaseConstants.exchangePackageLogTypeId)) {
+      Hive.registerAdapter(ExchangePackageLogAdapter());
+    }
+    if (!Hive.isAdapterRegistered(DatabaseConstants.syncConflictTypeId)) {
+      Hive.registerAdapter(SyncConflictAdapter());
+    }
   }
 
   static Future<void> _openBoxes() async {
@@ -144,6 +196,31 @@ abstract final class DatabaseInitializer {
       ),
       Hive.openBox<SaleReceiptModel>(DatabaseConstants.salesReceiptsBox),
       Hive.openBox<SaleItemModel>(DatabaseConstants.saleItemsBox),
+      Hive.openBox<DailyCashReconciliationModel>(
+        DatabaseConstants.dailyCashReconciliationsBox,
+      ),
+      Hive.openBox<ProfitSharingAgreementModel>(
+        DatabaseConstants.profitSharingAgreementsBox,
+      ),
+      Hive.openBox<PartnerSettlementModel>(
+        DatabaseConstants.partnerSettlementsBox,
+      ),
+      Hive.openBox<ProvisionalCostResolutionModel>(
+        DatabaseConstants.provisionalCostResolutionsBox,
+      ),
+      Hive.openBox<InventoryTransferModel>(
+        DatabaseConstants.inventoryTransfersBox,
+      ),
+      Hive.openBox<FairClosingSnapshotModel>(
+        DatabaseConstants.fairClosingSnapshotsBox,
+      ),
+      Hive.openBox<PartnerLoanModel>(DatabaseConstants.partnerLoansBox),
+      Hive.openBox<DeviceIdentityModel>(DatabaseConstants.deviceIdentitiesBox),
+      Hive.openBox<SyncChangeModel>(DatabaseConstants.syncChangesBox),
+      Hive.openBox<ExchangePackageLogModel>(
+        DatabaseConstants.exchangePackageLogsBox,
+      ),
+      Hive.openBox<SyncConflictModel>(DatabaseConstants.syncConflictsBox),
     ]);
   }
 
@@ -328,6 +405,75 @@ abstract final class DatabaseInitializer {
       if (Hive.isBoxOpen(DatabaseConstants.saleItemsBox)) {
         await safeCloseBox(
           Hive.box<SaleItemModel>(DatabaseConstants.saleItemsBox),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.dailyCashReconciliationsBox)) {
+        await safeCloseBox(
+          Hive.box<DailyCashReconciliationModel>(
+            DatabaseConstants.dailyCashReconciliationsBox,
+          ),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.profitSharingAgreementsBox)) {
+        await safeCloseBox(
+          Hive.box<ProfitSharingAgreementModel>(
+            DatabaseConstants.profitSharingAgreementsBox,
+          ),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.partnerSettlementsBox)) {
+        await safeCloseBox(
+          Hive.box<PartnerSettlementModel>(
+            DatabaseConstants.partnerSettlementsBox,
+          ),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.provisionalCostResolutionsBox)) {
+        await safeCloseBox(
+          Hive.box<ProvisionalCostResolutionModel>(
+            DatabaseConstants.provisionalCostResolutionsBox,
+          ),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.inventoryTransfersBox)) {
+        await safeCloseBox(
+          Hive.box<InventoryTransferModel>(
+            DatabaseConstants.inventoryTransfersBox,
+          ),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.fairClosingSnapshotsBox)) {
+        await safeCloseBox(
+          Hive.box<FairClosingSnapshotModel>(
+            DatabaseConstants.fairClosingSnapshotsBox,
+          ),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.partnerLoansBox)) {
+        await safeCloseBox(
+          Hive.box<PartnerLoanModel>(DatabaseConstants.partnerLoansBox),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.deviceIdentitiesBox)) {
+        await safeCloseBox(
+          Hive.box<DeviceIdentityModel>(DatabaseConstants.deviceIdentitiesBox),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.syncChangesBox)) {
+        await safeCloseBox(
+          Hive.box<SyncChangeModel>(DatabaseConstants.syncChangesBox),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.exchangePackageLogsBox)) {
+        await safeCloseBox(
+          Hive.box<ExchangePackageLogModel>(
+            DatabaseConstants.exchangePackageLogsBox,
+          ),
+        );
+      }
+      if (Hive.isBoxOpen(DatabaseConstants.syncConflictsBox)) {
+        await safeCloseBox(
+          Hive.box<SyncConflictModel>(DatabaseConstants.syncConflictsBox),
         );
       }
       if (Hive.isBoxOpen(DatabaseConstants.metadataBox)) {

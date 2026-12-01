@@ -19,6 +19,14 @@ abstract final class AppSpacing {
   static const double s48 = 48.0;
   static const double s80 = 80.0;
 
+  // Semantic t-shirt size aliases
+  static const double xs = s4;
+  static const double sm = s8;
+  static const double md = s16;
+  static const double lg = s24;
+  static const double xl = s32;
+  static const double xxl = s40;
+
   // --- Convenience EdgeInsets ---
   static const EdgeInsets insetZero = EdgeInsets.zero;
   static const EdgeInsets insetAll4 = EdgeInsets.all(s4);

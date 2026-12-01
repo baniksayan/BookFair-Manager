@@ -121,27 +121,47 @@ class AccountingCalculator {
 
     int totalCogsPaise = 0;
     int provisionalCogsPaise = 0;
+    int provisionalSalesRevenuePaise = 0;
+    int verifiedSalesRevenuePaise = 0;
     int totalUnitsSold = 0;
 
     for (final r in receipts) {
       for (final item in r.items) {
-        final netQty = max(0, item.quantity - item.returnedQuantity);
-        totalUnitsSold += netQty;
+        // Reverse COGS strictly for restocked returns (damaged copies do not recover inventory asset value)
+        final restockedQty = r.getRestockedReturnQuantityForItem(item.id);
+        final netCogsQty = max(0, item.quantity - restockedQty);
+        final netSoldQty = max(0, item.quantity - item.returnedQuantity);
+        totalUnitsSold += netSoldQty;
+
+        // Proportional net revenue after allocated line discounts
+        final effectiveLineNet = item.quantity > 0
+            ? ((item.lineTotalPaise * netSoldQty) / item.quantity).round()
+            : 0;
+
         if (item.isCostProvisional) {
-          provisionalCogsPaise += (netQty * item.unitCostPaise);
+          provisionalCogsPaise += (netCogsQty * item.unitCostPaise);
+          provisionalSalesRevenuePaise += effectiveLineNet;
         } else {
-          totalCogsPaise += (netQty * item.unitCostPaise);
+          totalCogsPaise += (netCogsQty * item.unitCostPaise);
+          verifiedSalesRevenuePaise += effectiveLineNet;
         }
       }
     }
 
     final grossProfitPaise = netSalesRevenuePaise - totalCogsPaise;
+    final realizedGrossProfitPaise =
+        (netSalesRevenuePaise - provisionalSalesRevenuePaise) - totalCogsPaise;
+    final provisionalGrossProfitPaise =
+        provisionalSalesRevenuePaise - provisionalCogsPaise;
+
     final grossMarginPercentage = netSalesRevenuePaise > 0
         ? (grossProfitPaise.toDouble() / netSalesRevenuePaise.toDouble()) *
               100.0
         : 0.0;
 
-    // Realized Fair Net Profit = Realized Gross Profit - Fair-Allocated Operating Expenses
+    // Realized Net Profit = Realized Gross Profit - Fair-Allocated Operating Expenses
+    final realizedNetProfitPaise =
+        realizedGrossProfitPaise - totalExpensesPaise;
     final netProfitPaise = grossProfitPaise - totalExpensesPaise;
 
     // Sales Payment Rail Collections
@@ -180,6 +200,11 @@ class AccountingCalculator {
       netSalesRevenuePaise: netSalesRevenuePaise,
       totalCogsPaise: totalCogsPaise,
       provisionalCogsPaise: provisionalCogsPaise,
+      provisionalSalesRevenuePaise: provisionalSalesRevenuePaise,
+      verifiedSalesRevenuePaise: verifiedSalesRevenuePaise,
+      realizedGrossProfitPaise: realizedGrossProfitPaise,
+      provisionalGrossProfitPaise: provisionalGrossProfitPaise,
+      realizedNetProfitPaise: realizedNetProfitPaise,
       grossProfitPaise: grossProfitPaise,
       grossMarginPercentage: double.parse(
         grossMarginPercentage.toStringAsFixed(2),

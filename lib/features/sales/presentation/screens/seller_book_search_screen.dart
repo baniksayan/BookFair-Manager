@@ -41,7 +41,9 @@ class _SellerBookSearchScreenState
     final textTheme = context.textTheme;
 
     final booksAsync = ref.watch(booksStreamProvider(widget.fairId));
-    final stockMovementsAsync = ref.watch(stockMovementsStreamProvider(null));
+    final stockMovementsAsync = ref.watch(
+      stockMovementsStreamProvider(widget.fairId),
+    );
 
     return Scaffold(
       appBar: AppBar(

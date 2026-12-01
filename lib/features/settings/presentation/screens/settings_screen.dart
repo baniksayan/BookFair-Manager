@@ -306,6 +306,82 @@ class SettingsScreen extends ConsumerWidget {
                         onTap: () =>
                             context.pushNamed(RouteNames.accountingReports),
                       ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: colors.primary.withValues(alpha: 0.15),
+                            borderRadius: AppRadius.brSmall,
+                          ),
+                          child: Icon(
+                            Icons.assessment_outlined,
+                            color: colors.primary,
+                            size: 20,
+                          ),
+                        ),
+                        title: const Text('Reports & Multi-Format Exports'),
+                        subtitle: const Text(
+                          'PDF, Excel (.xlsx), CSV & WhatsApp exports',
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                        ),
+                        onTap: () => context.pushNamed(RouteNames.reports),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: Colors.deepPurple.withValues(alpha: 0.15),
+                            borderRadius: AppRadius.brSmall,
+                          ),
+                          child: const Icon(
+                            Icons.print_rounded,
+                            color: Colors.deepPurple,
+                            size: 20,
+                          ),
+                        ),
+                        title: const Text('Thermal Printers & POS'),
+                        subtitle: const Text(
+                          'ESC/POS 58mm/80mm, Bluetooth, USB & Network',
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                        ),
+                        onTap: () =>
+                            context.pushNamed(RouteNames.thermalPrinters),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: Colors.teal.withValues(alpha: 0.15),
+                            borderRadius: AppRadius.brSmall,
+                          ),
+                          child: const Icon(
+                            Icons.sync_alt_rounded,
+                            color: Colors.teal,
+                            size: 20,
+                          ),
+                        ),
+                        title: const Text('Offline Data Exchange & Sync'),
+                        subtitle: const Text(
+                          'Multi-device .bfmshare packages, safe merge & conflict queue',
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                        ),
+                        onTap: () => context.pushNamed(RouteNames.syncHub),
+                      ),
                     ],
                   ),
                 ),

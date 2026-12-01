@@ -270,6 +270,42 @@ class _AccountingDashboardScreenState
                           ),
                         ],
                       ),
+                      if (metrics.hasProvisionalCosts) ...[
+                        const SizedBox(height: AppSpacing.s12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.s12,
+                            vertical: AppSpacing.s8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.warning.withValues(alpha: 0.12),
+                            borderRadius: AppRadius.brSmall,
+                            border: Border.all(
+                              color: colors.warning.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                size: 18,
+                                color: colors.warning,
+                              ),
+                              const SizedBox(width: AppSpacing.s8),
+                              Expanded(
+                                child: Text(
+                                  'Provisional Accounting: Contains ${CurrencyFormatter.formatPaise(metrics.provisionalSalesRevenuePaise)} unverified sales. Realized Net Profit: ${CurrencyFormatter.formatPaise(metrics.realizedNetProfitPaise)}.',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurface,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const Divider(height: AppSpacing.s24),
                       Row(
                         children: [

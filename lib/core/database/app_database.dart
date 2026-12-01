@@ -18,6 +18,17 @@ import '../../features/inventory/data/models/supplier_model.dart';
 import '../../features/payments/data/models/payment_record_model.dart';
 import '../../features/sales/data/models/sale_item_model.dart';
 import '../../features/sales/data/models/sale_receipt_model.dart';
+import '../../features/settlement/data/models/daily_cash_reconciliation_model.dart';
+import '../../features/settlement/data/models/fair_closing_snapshot_model.dart';
+import '../../features/settlement/data/models/inventory_transfer_model.dart';
+import '../../features/settlement/data/models/partner_loan_model.dart';
+import '../../features/settlement/data/models/partner_settlement_model.dart';
+import '../../features/settlement/data/models/profit_sharing_agreement_model.dart';
+import '../../features/settlement/data/models/provisional_cost_resolution_model.dart';
+import '../../features/sync/data/models/device_identity_model.dart';
+import '../../features/sync/data/models/exchange_package_log_model.dart';
+import '../../features/sync/data/models/sync_change_model.dart';
+import '../../features/sync/data/models/sync_conflict_model.dart';
 import 'database_constants.dart';
 
 /// Central database access manager wrapping typed Hive boxes.
@@ -83,6 +94,51 @@ class AppDatabase {
   Box<SaleItemModel> get saleItems =>
       Hive.box<SaleItemModel>(DatabaseConstants.saleItemsBox);
 
+  // --- Stage 06 Settlement, Closing, Loans & Transfer Collections ---
+  Box<DailyCashReconciliationModel> get dailyCashReconciliations =>
+      Hive.box<DailyCashReconciliationModel>(
+        DatabaseConstants.dailyCashReconciliationsBox,
+      );
+
+  Box<ProfitSharingAgreementModel> get profitSharingAgreements =>
+      Hive.box<ProfitSharingAgreementModel>(
+        DatabaseConstants.profitSharingAgreementsBox,
+      );
+
+  Box<PartnerSettlementModel> get partnerSettlements =>
+      Hive.box<PartnerSettlementModel>(DatabaseConstants.partnerSettlementsBox);
+
+  Box<ProvisionalCostResolutionModel> get provisionalCostResolutions =>
+      Hive.box<ProvisionalCostResolutionModel>(
+        DatabaseConstants.provisionalCostResolutionsBox,
+      );
+
+  Box<InventoryTransferModel> get inventoryTransfers =>
+      Hive.box<InventoryTransferModel>(DatabaseConstants.inventoryTransfersBox);
+
+  Box<FairClosingSnapshotModel> get fairClosingSnapshots =>
+      Hive.box<FairClosingSnapshotModel>(
+        DatabaseConstants.fairClosingSnapshotsBox,
+      );
+
+  Box<PartnerLoanModel> get partnerLoans =>
+      Hive.box<PartnerLoanModel>(DatabaseConstants.partnerLoansBox);
+
+  // --- Stage 08 Sync Collections ---
+  Box<DeviceIdentityModel> get deviceIdentities =>
+      Hive.box<DeviceIdentityModel>(DatabaseConstants.deviceIdentitiesBox);
+
+  Box<SyncChangeModel> get syncChanges =>
+      Hive.box<SyncChangeModel>(DatabaseConstants.syncChangesBox);
+
+  Box<ExchangePackageLogModel> get exchangePackageLogs =>
+      Hive.box<ExchangePackageLogModel>(
+        DatabaseConstants.exchangePackageLogsBox,
+      );
+
+  Box<SyncConflictModel> get syncConflicts =>
+      Hive.box<SyncConflictModel>(DatabaseConstants.syncConflictsBox);
+
   /// Clears all tables (used for testing or total database reset).
   Future<void> clearAll() async {
     await Future.wait([
@@ -104,6 +160,17 @@ class AppDatabase {
       financialOperations.clear(),
       salesReceipts.clear(),
       saleItems.clear(),
+      dailyCashReconciliations.clear(),
+      profitSharingAgreements.clear(),
+      partnerSettlements.clear(),
+      provisionalCostResolutions.clear(),
+      inventoryTransfers.clear(),
+      fairClosingSnapshots.clear(),
+      partnerLoans.clear(),
+      deviceIdentities.clear(),
+      syncChanges.clear(),
+      exchangePackageLogs.clear(),
+      syncConflicts.clear(),
     ]);
   }
 
@@ -127,6 +194,17 @@ class AppDatabase {
       financialOperations.compact(),
       salesReceipts.compact(),
       saleItems.compact(),
+      dailyCashReconciliations.compact(),
+      profitSharingAgreements.compact(),
+      partnerSettlements.compact(),
+      provisionalCostResolutions.compact(),
+      inventoryTransfers.compact(),
+      fairClosingSnapshots.compact(),
+      partnerLoans.compact(),
+      deviceIdentities.compact(),
+      syncChanges.compact(),
+      exchangePackageLogs.compact(),
+      syncConflicts.compact(),
     ]);
   }
 }

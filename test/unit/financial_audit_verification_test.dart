@@ -966,7 +966,14 @@ void main() {
       expect(DatabaseConstants.financialOperationTypeId, equals(14));
       expect(DatabaseConstants.saleReceiptTypeId, equals(15));
       expect(DatabaseConstants.saleItemTypeId, equals(16));
-      expect(DatabaseConstants.currentSchemaVersion, equals(6));
+      expect(DatabaseConstants.dailyCashReconciliationTypeId, equals(17));
+      expect(DatabaseConstants.profitSharingAgreementTypeId, equals(18));
+      expect(DatabaseConstants.partnerSettlementTypeId, equals(19));
+      expect(DatabaseConstants.provisionalCostResolutionTypeId, equals(20));
+      expect(DatabaseConstants.inventoryTransferTypeId, equals(21));
+      expect(DatabaseConstants.fairClosingSnapshotTypeId, equals(22));
+      expect(DatabaseConstants.partnerLoanTypeId, equals(23));
+      expect(DatabaseConstants.currentSchemaVersion, equals(8));
     });
 
     test('v4-to-v5 baseline snapshot is immutable and never overwritten on repeated migration', () async {

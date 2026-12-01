@@ -26,6 +26,24 @@ abstract final class DatabaseConstants {
   static const String salesReceiptsBox = 'sales_receipts_v1';
   static const String saleItemsBox = 'sale_items_v1';
 
+  // --- Stage 06 Settlement, Closing, Loans & Transfer Box Names ---
+  static const String dailyCashReconciliationsBox =
+      'daily_cash_reconciliations_v1';
+  static const String profitSharingAgreementsBox =
+      'profit_sharing_agreements_v1';
+  static const String partnerSettlementsBox = 'partner_settlements_v1';
+  static const String provisionalCostResolutionsBox =
+      'provisional_cost_resolutions_v1';
+  static const String inventoryTransfersBox = 'inventory_transfers_v1';
+  static const String fairClosingSnapshotsBox = 'fair_closing_snapshots_v1';
+  static const String partnerLoansBox = 'partner_loans_v1';
+
+  // --- Stage 08 Sync, Exchange, Device & Conflict Box Names ---
+  static const String deviceIdentitiesBox = 'device_identities_v1';
+  static const String syncChangesBox = 'sync_changes_v1';
+  static const String exchangePackageLogsBox = 'exchange_package_logs_v1';
+  static const String syncConflictsBox = 'sync_conflicts_v1';
+
   // --- Hive Type IDs ---
   static const int bookFairTypeId = 0;
   static const int partnerTypeId = 1;
@@ -51,8 +69,23 @@ abstract final class DatabaseConstants {
   static const int saleReceiptTypeId = 15;
   static const int saleItemTypeId = 16;
 
+  // --- Stage 06 Type IDs ---
+  static const int dailyCashReconciliationTypeId = 17;
+  static const int profitSharingAgreementTypeId = 18;
+  static const int partnerSettlementTypeId = 19;
+  static const int provisionalCostResolutionTypeId = 20;
+  static const int inventoryTransferTypeId = 21;
+  static const int fairClosingSnapshotTypeId = 22;
+  static const int partnerLoanTypeId = 23;
+
+  // --- Stage 08 Type IDs ---
+  static const int deviceIdentityTypeId = 24;
+  static const int syncChangeTypeId = 25;
+  static const int exchangePackageLogTypeId = 26;
+  static const int syncConflictTypeId = 27;
+
   // --- Schema Versioning ---
-  static const int currentSchemaVersion = 6;
+  static const int currentSchemaVersion = 8;
 
   // --- Metadata & Settings Keys ---
   static const String schemaVersionKey = 'schema_version';

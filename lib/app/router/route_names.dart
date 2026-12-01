@@ -39,6 +39,27 @@ abstract final class RouteNames {
   static const String salesHistory = 'salesHistory';
   static const String saleReceiptDetails = 'saleReceiptDetails';
   static const String sellerBookSearch = 'sellerBookSearch';
+
+  // --- Stage 06 Settlement, Closing, Loans & Transfer Routes ---
+  static const String settlementDashboard = 'settlementDashboard';
+  static const String dailyCashReconciliation = 'dailyCashReconciliation';
+  static const String profitSharingAgreement = 'profitSharingAgreement';
+  static const String provisionalCostReconciliation =
+      'provisionalCostReconciliation';
+  static const String fairClosingWizard = 'fairClosingWizard';
+  static const String inventoryCarryForward = 'inventoryCarryForward';
+  static const String partnerLoans = 'partnerLoans';
+
+  // --- Stage 07 Reporting, Export & Thermal Printing Routes ---
+  static const String reports = 'reports';
+  static const String reportPreview = 'reportPreview';
+  static const String receiptPreview = 'receiptPreview';
+  static const String thermalPrinters = 'thermalPrinters';
+
+  // --- Stage 08 Offline Data Exchange & Sync Routes ---
+  static const String syncHub = 'syncHub';
+  static const String syncConflicts = 'syncConflicts';
+  static const String syncHistory = 'syncHistory';
 }
 
 /// Centralized route paths for GoRouter navigation.
@@ -82,4 +103,26 @@ abstract final class RoutePaths {
   static const String salesHistory = '/sales/history';
   static const String saleReceiptDetails = '/sales/receipts/:id';
   static const String sellerBookSearch = '/inventory/seller-search';
+
+  // --- Stage 06 Settlement, Closing, Loans & Transfer Paths ---
+  static const String settlementDashboard = '/settlement';
+  static const String dailyCashReconciliation =
+      '/settlement/daily-reconciliation';
+  static const String profitSharingAgreement = '/settlement/profit-sharing';
+  static const String provisionalCostReconciliation =
+      '/settlement/provisional-costs';
+  static const String fairClosingWizard = '/settlement/fair-closing';
+  static const String inventoryCarryForward = '/settlement/inventory-transfer';
+  static const String partnerLoans = '/settlement/partner-loans';
+
+  // --- Stage 07 Reporting, Export & Thermal Printing Paths ---
+  static const String reports = '/reports';
+  static const String reportPreview = '/reports/preview';
+  static const String receiptPreview = '/reports/receipt';
+  static const String thermalPrinters = '/reports/printers';
+
+  // --- Stage 08 Offline Data Exchange & Sync Paths ---
+  static const String syncHub = '/sync';
+  static const String syncConflicts = '/sync/conflicts';
+  static const String syncHistory = '/sync/history';
 }

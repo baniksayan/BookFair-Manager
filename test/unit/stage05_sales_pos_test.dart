@@ -5,6 +5,7 @@ import 'package:bookfair_manager/core/database/app_database.dart';
 import 'package:bookfair_manager/core/database/database_exceptions.dart';
 import 'package:bookfair_manager/features/accounting/domain/services/accounting_calculator.dart';
 import 'package:bookfair_manager/features/book_fairs/data/datasources/book_fair_local_datasource.dart';
+import 'package:bookfair_manager/features/book_fairs/data/models/book_fair_model.dart';
 import 'package:bookfair_manager/features/book_fairs/data/repositories/activity_log_repository_impl.dart';
 import 'package:bookfair_manager/features/cashbook/data/datasources/cashbook_local_datasource.dart';
 import 'package:bookfair_manager/features/cashbook/data/datasources/financial_operation_local_datasource.dart';
@@ -33,6 +34,9 @@ import 'package:bookfair_manager/features/sales/domain/entities/sale_receipt.dar
 import '../test_helper.dart';
 
 void main() {
+  const db = AppDatabase();
+  const testFairId = 'fair_stage05_01';
+
   setUpAll(() async {
     await TestDatabaseHelper.setUpSuiteDatabase();
   });
@@ -43,9 +47,34 @@ void main() {
 
   setUp(() async {
     await TestDatabaseHelper.resetDatabase();
+    await db.bookFairs.put(
+      testFairId,
+      BookFairModel(
+        id: testFairId,
+        name: 'Stage 05 Verification Book Fair',
+        location: 'Milan Mela',
+        city: 'Kolkata',
+        state: 'West Bengal',
+        startDateEpoch: DateTime.now().millisecondsSinceEpoch,
+        endDateEpoch: DateTime.now()
+            .add(const Duration(days: 7))
+            .millisecondsSinceEpoch,
+        estimatedBudgetPaise: 5000000,
+        initialInvestmentPaise: 2000000,
+        currency: 'INR',
+        partnerCount: 2,
+        partnershipType: 'equal',
+        initialPartnerSetup: 'complete',
+        description: 'Test Fair',
+        operationalNotes: '',
+        isDraft: false,
+        isArchived: false,
+        createdAtEpoch: DateTime.now().millisecondsSinceEpoch,
+        updatedAtEpoch: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
   });
 
-  const db = AppDatabase();
   final journalDs = const FinancialOperationLocalDataSourceImpl(db);
   final coordinator = FinancialOperationCoordinator(
     journalDataSource: journalDs,
@@ -76,8 +105,6 @@ void main() {
     activityLogRepo: activityRepo,
     db: db,
   );
-
-  const testFairId = 'fair_stage05_01';
 
   Book createTestBook({
     required String id,

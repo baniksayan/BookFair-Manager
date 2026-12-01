@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import 'sale_item.dart';
@@ -95,6 +97,29 @@ class SaleReceipt {
   bool get isFullyRefunded => paymentStatus == 'fully_refunded';
   bool get isPartiallyRefunded => paymentStatus == 'partially_refunded';
   bool get hasRefunds => refundedAmountPaise > 0;
+
+  /// Parsed list of return entries from [returnsJson].
+  List<Map<String, dynamic>> get parsedReturns {
+    try {
+      final list = jsonDecode(returnsJson) as List<dynamic>?;
+      return list != null
+          ? list.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+          : const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Calculates total restocked return copies for a specific sale item.
+  int getRestockedReturnQuantityForItem(String saleItemId) {
+    var count = 0;
+    for (final r in parsedReturns) {
+      if (r['saleItemId'] == saleItemId && (r['isRestocked'] == true)) {
+        count += (r['returnQuantity'] as num?)?.toInt() ?? 0;
+      }
+    }
+    return count;
+  }
 
   /// Remaining net revenue retained by business after returns:
   int get netRevenuePaise => totalAmountPaise - refundedAmountPaise;

@@ -41,6 +41,30 @@ class CashbookAccountModel extends HiveObject {
   final int createdAtEpoch;
   final int updatedAtEpoch;
 
+  CashbookAccountModel copyWith({
+    String? id,
+    String? fairId,
+    String? accountName,
+    String? accountType,
+    int? openingBalancePaise,
+    int? currentBalancePaise,
+    bool? isActive,
+    int? createdAtEpoch,
+    int? updatedAtEpoch,
+  }) {
+    return CashbookAccountModel(
+      id: id ?? this.id,
+      fairId: fairId ?? this.fairId,
+      accountName: accountName ?? this.accountName,
+      accountType: accountType ?? this.accountType,
+      openingBalancePaise: openingBalancePaise ?? this.openingBalancePaise,
+      currentBalancePaise: currentBalancePaise ?? this.currentBalancePaise,
+      isActive: isActive ?? this.isActive,
+      createdAtEpoch: createdAtEpoch ?? this.createdAtEpoch,
+      updatedAtEpoch: updatedAtEpoch ?? this.updatedAtEpoch,
+    );
+  }
+
   CashbookAccount toEntity() {
     return CashbookAccount(
       id: id,

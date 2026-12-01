@@ -6,6 +6,7 @@ import 'package:bookfair_manager/core/database/database_initializer.dart';
 /// Test utility for setting up and clearing isolated Hive environments.
 abstract final class TestDatabaseHelper {
   static Directory? _currentTempDir;
+  static Directory? get currentTempDir => _currentTempDir;
 
   /// Initializes the isolated database once for a test file/suite.
   static Future<Directory> setUpSuiteDatabase() async {

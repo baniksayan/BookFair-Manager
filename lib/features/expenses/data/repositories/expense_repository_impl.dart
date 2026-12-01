@@ -85,6 +85,14 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
         'Expense amount must be greater than zero',
       );
     }
+    if (expense.fairId.isNotEmpty) {
+      final fair = const AppDatabase().bookFairs.get(expense.fairId);
+      if (fair != null && (fair.isArchived || fair.closingDateEpoch != null)) {
+        throw ValidationException(
+          'Cannot record expenses for closed or archived fair "${fair.name}".',
+        );
+      }
+    }
 
     // Determine initial payment status and amounts
     final initialPayPaise = initialPaymentAmountPaise ?? 0;

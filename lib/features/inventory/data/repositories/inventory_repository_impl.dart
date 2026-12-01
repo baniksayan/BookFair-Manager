@@ -1,5 +1,7 @@
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/database/app_database.dart';
+import '../../../../core/database/database_exceptions.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../book_fairs/domain/entities/activity_log.dart';
 import '../../../book_fairs/domain/repositories/activity_log_repository.dart';
@@ -43,6 +45,14 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
   @override
   Future<void> addBook(Book book) async {
+    if (book.fairId.isNotEmpty && book.fairId != 'global') {
+      final fair = const AppDatabase().bookFairs.get(book.fairId);
+      if (fair != null && (fair.isArchived || fair.closingDateEpoch != null)) {
+        throw ValidationException(
+          'Cannot add book to closed or archived fair "${fair.name}".',
+        );
+      }
+    }
     final model = BookModel.fromEntity(book);
     await _dataSource.createBook(model);
 
@@ -156,6 +166,12 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required PurchaseBatch batch,
     required List<PurchaseItem> items,
   }) async {
+    final fair = const AppDatabase().bookFairs.get(batch.fairId);
+    if (fair != null && (fair.isArchived || fair.closingDateEpoch != null)) {
+      throw ValidationException(
+        'Cannot record purchase batches for closed or archived fair "${fair.name}".',
+      );
+    }
     final batchModel = PurchaseBatchModel.fromEntity(batch);
     final itemModels = items
         .map((i) => PurchaseItemModel.fromEntity(i))
@@ -230,6 +246,14 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
   @override
   Future<void> recordStockMovement(StockMovement movement) async {
+    if (movement.fairId.isNotEmpty) {
+      final fair = const AppDatabase().bookFairs.get(movement.fairId);
+      if (fair != null && (fair.isArchived || fair.closingDateEpoch != null)) {
+        throw ValidationException(
+          'Cannot record stock movement for closed or archived fair "${fair.name}".',
+        );
+      }
+    }
     final model = StockMovementModel.fromEntity(movement);
     await _dataSource.recordStockMovement(model);
 
@@ -257,7 +281,36 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
 
   @override
-  Future<int> getAvailableStockForBook(String bookId) async {
+  Future<int> getAvailableStockForBook(String bookId, {String? fairId}) async {
+    if (fairId != null && fairId.trim().isNotEmpty) {
+      final movements = await _dataSource.getAllStockMovements(
+        fairId: fairId,
+        bookId: bookId,
+      );
+      // Strictly isolate to this fairId - never include movements from other fairs
+      final entities = movements
+          .where((m) => m.fairId == fairId)
+          .map((m) => m.toEntity())
+          .toList();
+      return InventoryCostCalculator.calculateAvailableStock(entities);
+    }
+    final movements = await _dataSource.getAllStockMovements(bookId: bookId);
+    final entities = movements.map((m) => m.toEntity()).toList();
+    return InventoryCostCalculator.calculateAvailableStock(entities);
+  }
+
+  @override
+  Future<int> getUnallocatedStockForBook(String bookId) async {
+    final movements = await _dataSource.getAllStockMovements(bookId: bookId);
+    final unallocated = movements
+        .where((m) => m.fairId.trim().isEmpty || m.fairId == 'unallocated')
+        .map((m) => m.toEntity())
+        .toList();
+    return InventoryCostCalculator.calculateAvailableStock(unallocated);
+  }
+
+  @override
+  Future<int> getGlobalStockForBook(String bookId) async {
     final movements = await _dataSource.getAllStockMovements(bookId: bookId);
     final entities = movements.map((m) => m.toEntity()).toList();
     return InventoryCostCalculator.calculateAvailableStock(entities);

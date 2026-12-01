@@ -34,7 +34,9 @@ abstract interface class InventoryRepository {
     String? fairId,
     String? bookId,
   });
-  Future<int> getAvailableStockForBook(String bookId);
+  Future<int> getAvailableStockForBook(String bookId, {String? fairId});
+  Future<int> getUnallocatedStockForBook(String bookId);
+  Future<int> getGlobalStockForBook(String bookId);
 
   // --- Supplier Operations ---
   Future<List<Supplier>> getAllSuppliers();
