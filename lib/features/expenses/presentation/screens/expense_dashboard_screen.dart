@@ -49,7 +49,7 @@ class _ExpenseDashboardScreenState
             tooltip: 'Expense History',
             onPressed: () => context.pushNamed(RouteNames.expenseHistory),
           ),
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

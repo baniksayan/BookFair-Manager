@@ -58,7 +58,7 @@ class _SellerBookSearchScreenState
                 padding: const EdgeInsets.all(AppSpacing.s16),
                 child: AppSearchBar(
                   controller: _searchController,
-                  hint: 'Search by title, author, or ISBN...',
+                  hint: 'Search by title, author, genre, or ISBN...',
                   onChanged: (val) {
                     setState(() => _searchQuery = val.trim().toLowerCase());
                   },
@@ -77,6 +77,7 @@ class _SellerBookSearchScreenState
                       if (_searchQuery.isEmpty) return true;
                       return b.title.toLowerCase().contains(_searchQuery) ||
                           b.author.toLowerCase().contains(_searchQuery) ||
+                          b.genre.toLowerCase().contains(_searchQuery) ||
                           (b.isbn13 != null &&
                               b.isbn13!.contains(_searchQuery)) ||
                           (b.isbn10 != null &&
@@ -89,13 +90,16 @@ class _SellerBookSearchScreenState
                         title: 'No Matching Titles',
                         description: _searchQuery.isEmpty
                             ? 'No books registered in the catalogue.'
-                            : 'No book matches "$_searchQuery". Verify spelling or ISBN.',
+                            : 'No book matches "$_searchQuery". Verify spelling, genre, or ISBN.',
                       );
                     }
 
                     return ListView.builder(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.s16,
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.s16,
+                        0,
+                        AppSpacing.s16,
+                        AppSpacing.s24,
                       ),
                       itemCount: filtered.length,
                       itemBuilder: (context, index) {
@@ -149,29 +153,39 @@ class _SellerBookSearchScreenState
                                       ),
                                     ),
                                     AppSpacing.gapH4,
-                                    Row(
+                                    Wrap(
+                                      spacing: AppSpacing.s6,
+                                      runSpacing: AppSpacing.s4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
                                       children: [
                                         AppBadge(
                                           label: book.condition.displayName,
                                           variant: AppBadgeVariant.neutral,
                                         ),
-                                        AppSpacing.gapW6,
                                         AppBadge(
-                                          label:
-                                              'Rec. Disc: ${book.condition.defaultDiscountPercentage.toStringAsFixed(0)}%',
+                                          label: book.mrpPaise >
+                                                  book.defaultSellingPricePaise
+                                              ? 'Disc: ${(((book.mrpPaise - book.defaultSellingPricePaise) / book.mrpPaise) * 100).round()}%'
+                                              : 'Rec. Disc: ${book.condition.defaultDiscountPercentage.toStringAsFixed(0)}%',
                                           variant: AppBadgeVariant.primary,
                                         ),
-                                        if (book.primaryIsbn != null) ...[
-                                          AppSpacing.gapW6,
+                                        if (book.genre.trim().isNotEmpty)
+                                          Text(
+                                            book.genre,
+                                            style: textTheme.bodySmall?.copyWith(
+                                              color: colors.onSurfaceMuted,
+                                              fontSize: 10,
+                                            ),
+                                          ),
+                                        if (book.primaryIsbn != null)
                                           Text(
                                             book.primaryIsbn!,
-                                            style: textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: colors.onSurfaceMuted,
-                                                  fontSize: 10,
-                                                ),
+                                            style: textTheme.bodySmall?.copyWith(
+                                              color: colors.onSurfaceMuted,
+                                              fontSize: 10,
+                                            ),
                                           ),
-                                        ],
                                       ],
                                     ),
                                   ],

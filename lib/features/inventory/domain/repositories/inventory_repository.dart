@@ -18,6 +18,9 @@ abstract interface class InventoryRepository {
   Future<List<PurchaseBatch>> getAllPurchaseBatches({String? fairId});
   Future<PurchaseBatch?> getPurchaseBatchById(String id);
   Future<List<PurchaseItem>> getItemsForBatch(String batchId);
+  Future<List<PurchaseItem>> getItemsForBook(String bookId);
+  Stream<List<PurchaseItem>> watchItemsForBook(String bookId);
+  Stream<List<PurchaseItem>> watchAllPurchaseItems();
   Future<void> createPurchaseBatch({
     required PurchaseBatch batch,
     required List<PurchaseItem> items,

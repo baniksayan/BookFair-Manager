@@ -61,7 +61,7 @@ class _PartnerLoanManagementScreenState
       appBar: AppBar(
         title: const Text('Partner Loans & Advances'),
         actions: [
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

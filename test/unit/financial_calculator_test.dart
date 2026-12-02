@@ -146,7 +146,7 @@ void main() {
     });
 
     test('formatPaise generates formatted rupee strings without floating-point artifacts', () {
-      expect(FinancialCalculator.formatPaise(10000000), contains('100,000'));
+      expect(FinancialCalculator.formatPaise(10000000), contains('1,00,000'));
       expect(FinancialCalculator.formatPaise(50000), contains('500'));
       expect(FinancialCalculator.formatPaise(0), contains('0'));
     });

@@ -103,8 +103,24 @@ class CashbookAccount {
       identical(this, other) ||
       other is CashbookAccount &&
           runtimeType == other.runtimeType &&
-          id == other.id;
+          id == other.id &&
+          fairId == other.fairId &&
+          accountName == other.accountName &&
+          accountType == other.accountType &&
+          openingBalancePaise == other.openingBalancePaise &&
+          currentBalancePaise == other.currentBalancePaise &&
+          isActive == other.isActive &&
+          updatedAt == other.updatedAt;
 
   @override
-  int get hashCode => id.hashCode;
+  int get hashCode => Object.hash(
+    id,
+    fairId,
+    accountName,
+    accountType,
+    openingBalancePaise,
+    currentBalancePaise,
+    isActive,
+    updatedAt,
+  );
 }

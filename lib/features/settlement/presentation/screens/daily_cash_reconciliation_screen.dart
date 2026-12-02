@@ -85,7 +85,7 @@ class _DailyCashReconciliationScreenState
       appBar: AppBar(
         title: const Text('Daily Cash & Payment Audit'),
         actions: [
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

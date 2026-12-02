@@ -239,8 +239,34 @@ class Book {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is Book && runtimeType == other.runtimeType && id == other.id;
+      other is Book &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          fairId == other.fairId &&
+          title == other.title &&
+          author == other.author &&
+          mrpPaise == other.mrpPaise &&
+          defaultSellingPricePaise == other.defaultSellingPricePaise &&
+          condition == other.condition &&
+          isPreviousStock == other.isPreviousStock &&
+          openingStockQuantity == other.openingStockQuantity &&
+          estimatedCostPaise == other.estimatedCostPaise &&
+          isActive == other.isActive &&
+          updatedAt == other.updatedAt;
 
   @override
-  int get hashCode => id.hashCode;
+  int get hashCode => Object.hash(
+    id,
+    fairId,
+    title,
+    author,
+    mrpPaise,
+    defaultSellingPricePaise,
+    condition,
+    isPreviousStock,
+    openingStockQuantity,
+    estimatedCostPaise,
+    isActive,
+    updatedAt,
+  );
 }

@@ -45,7 +45,7 @@ class _FairSettlementDashboardScreenState
       appBar: AppBar(
         title: const Text('Partner Settlement & Closing'),
         actions: [
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

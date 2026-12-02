@@ -434,7 +434,7 @@ class ImportValidatorServiceImpl implements ImportValidatorService {
         final inMetrics = incomingJson['financialMetricsJson'] as String? ?? '';
         if (localMetrics != inMetrics) {
           return SyncConflict(
-            conflictId: 'conf_${DateTime.now().millisecondsSinceEpoch}_$id',
+            conflictId: 'conf_${manifest.packageId}_${entityType}_$id',
             packageId: manifest.packageId,
             entityType: entityType,
             entityId: id,
@@ -448,9 +448,108 @@ class ImportValidatorServiceImpl implements ImportValidatorService {
           );
         }
       }
+    } else {
+      // Check mutable master & financial entities for content divergence
+      final localJson = _serializeLocalMutableEntity(entityType, id);
+      if (localJson != null && !_jsonEqualsCanonical(localJson, incomingJson)) {
+        final isFinancialEntity =
+            entityType == 'expenses' ||
+            entityType == 'investments' ||
+            entityType == 'purchase_batches' ||
+            entityType == 'partner_loans';
+        return SyncConflict(
+          conflictId: 'conf_${manifest.packageId}_${entityType}_$id',
+          packageId: manifest.packageId,
+          entityType: entityType,
+          entityId: id,
+          conflictType: isFinancialEntity
+              ? SyncConflictType.financialContentMismatch
+              : SyncConflictType.mutableConcurrentEdit,
+          fairId: fairId,
+          sourceDeviceId: manifest.sourceDeviceId,
+          localValueJson: jsonEncode(localJson),
+          incomingValueJson: jsonEncode(incomingJson),
+          status: SyncConflictStatus.quarantined,
+          detectedAt: DateTime.now().toUtc(),
+        );
+      }
     }
 
     return null;
+  }
+
+  Map<String, dynamic>? _serializeLocalMutableEntity(
+    String entityType,
+    String id,
+  ) {
+    switch (entityType) {
+      case 'book_fairs':
+        final m = _db.bookFairs.get(id);
+        return m != null ? _serializer.serializeBookFair(m.toEntity()) : null;
+      case 'partners':
+        final m = _db.partners.get(id);
+        return m != null ? _serializer.serializePartner(m.toEntity()) : null;
+      case 'investments':
+        final m = _db.investments.get(id);
+        return m != null ? _serializer.serializeInvestment(m.toEntity()) : null;
+      case 'books':
+        final m = _db.books.get(id);
+        return m != null ? _serializer.serializeBook(m.toEntity()) : null;
+      case 'suppliers':
+        final m = _db.suppliers.get(id);
+        return m != null ? _serializer.serializeSupplier(m.toEntity()) : null;
+      case 'purchase_batches':
+        final m = _db.purchaseBatches.get(id);
+        return m != null
+            ? _serializer.serializePurchaseBatch(m.toEntity())
+            : null;
+      case 'expenses':
+        final m = _db.expenses.get(id);
+        return m != null ? _serializer.serializeExpense(m.toEntity()) : null;
+      case 'partner_loans':
+        final m = _db.partnerLoans.get(id);
+        return m != null ? _serializer.serializePartnerLoan(m.toEntity()) : null;
+      case 'profit_sharing_agreements':
+        final m = _db.profitSharingAgreements.get(id);
+        return m != null
+            ? _serializer.serializeProfitSharingAgreement(m.toEntity())
+            : null;
+      default:
+        return null;
+    }
+  }
+
+  bool _jsonEqualsCanonical(
+    Map<String, dynamic> a,
+    Map<String, dynamic> b,
+  ) {
+    const ignoredKeys = {'updatedAt', 'createdAt', 'closedAt'};
+    final keys = {...a.keys, ...b.keys}
+      ..removeWhere(ignoredKeys.contains);
+    for (final k in keys) {
+      if (!_dynamicEquals(a[k], b[k])) return false;
+    }
+    return true;
+  }
+
+  bool _dynamicEquals(dynamic a, dynamic b) {
+    if (a == b) return true;
+    if (a is num && b is num) return a.toDouble() == b.toDouble();
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final k in a.keys) {
+        if (!b.containsKey(k) || !_dynamicEquals(a[k], b[k])) return false;
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (int i = 0; i < a.length; i++) {
+        if (!_dynamicEquals(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return false;
   }
 
   bool _isFairClosedLocally(String fairId) {

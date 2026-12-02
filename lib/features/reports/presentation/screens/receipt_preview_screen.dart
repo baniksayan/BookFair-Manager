@@ -139,7 +139,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
             tooltip: 'Printer Settings',
             onPressed: () => context.pushNamed(RouteNames.thermalPrinters),
           ),
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

@@ -75,10 +75,15 @@ class _PosCheckoutDialogState extends ConsumerState<PosCheckoutDialog> {
 
   Future<void> _loadAccounts() async {
     final repo = ref.read(cashbookRepositoryProvider);
-    final accs = await repo.getAccounts(fairId: widget.fairId);
+    var accs = await repo.getAccounts(fairId: widget.fairId);
+    var active = accs.where((a) => a.isActive).toList();
+    if (active.isEmpty) {
+      accs = await repo.getAccounts();
+      active = accs.where((a) => a.isActive).toList();
+    }
     if (!mounted) return;
     setState(() {
-      _accounts = accs.where((a) => a.isActive).toList();
+      _accounts = active;
       _pickDefaultAccounts();
     });
   }
@@ -281,7 +286,9 @@ class _PosCheckoutDialogState extends ConsumerState<PosCheckoutDialog> {
         AppSpacing.s20,
         AppSpacing.s16,
         AppSpacing.s20,
-        MediaQuery.of(context).viewInsets.bottom + AppSpacing.s24,
+        MediaQuery.of(context).viewInsets.bottom +
+            MediaQuery.of(context).viewPadding.bottom +
+            AppSpacing.s24,
       ),
       child: SingleChildScrollView(
         child: Column(

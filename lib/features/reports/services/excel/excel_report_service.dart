@@ -44,7 +44,13 @@ class ExcelReportService {
     ]);
     overviewSheet.appendRow([
       TextCellValue('City & State'),
-      TextCellValue('${performance.fair.city}, ${performance.fair.state}'),
+      TextCellValue(() {
+        final parts = [
+          performance.fair.city.trim(),
+          performance.fair.state.trim(),
+        ].where((s) => s.isNotEmpty).toList();
+        return parts.isEmpty ? '-' : parts.join(', ');
+      }()),
     ]);
     overviewSheet.appendRow([
       TextCellValue('Start Date'),
@@ -304,10 +310,10 @@ class ExcelReportService {
       ]);
     }
 
-    // 8. Fair Closing (if closing report available)
+    // 8. Fair Closing (always include sheet for full 8-sheet workbook audit)
+    final closingSheet = excel['Fair Closing'];
+    closingSheet.appendRow([TextCellValue('FAIR CLOSING SNAPSHOT AUDIT')]);
     if (closing != null) {
-      final closingSheet = excel['Fair Closing'];
-      closingSheet.appendRow([TextCellValue('FAIR CLOSING SNAPSHOT AUDIT')]);
       closingSheet.appendRow([
         TextCellValue('Snapshot ID'),
         TextCellValue(closing.snapshot.id),
@@ -345,6 +351,21 @@ class ExcelReportService {
           DoubleCellValue(s.netPayablePaise / 100.0),
         ]);
       }
+    } else {
+      closingSheet.appendRow([
+        TextCellValue('Fair Status'),
+        TextCellValue('OPEN (Not yet formally closed)'),
+      ]);
+      closingSheet.appendRow([
+        TextCellValue('Fair Name'),
+        TextCellValue(performance.fair.name),
+      ]);
+      closingSheet.appendRow([
+        TextCellValue('Audit Note'),
+        TextCellValue(
+          'Complete Fair Closing Wizard in Partner Settlement to lock final snapshot balances.',
+        ),
+      ]);
     }
 
     excel.setDefaultSheet('Fair Overview');

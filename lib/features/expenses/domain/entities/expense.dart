@@ -160,8 +160,28 @@ class Expense {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is Expense && runtimeType == other.runtimeType && id == other.id;
+      other is Expense &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          fairId == other.fairId &&
+          title == other.title &&
+          amountPaise == other.amountPaise &&
+          paidAmountPaise == other.paidAmountPaise &&
+          outstandingAmountPaise == other.outstandingAmountPaise &&
+          paymentStatus == other.paymentStatus &&
+          isCancelled == other.isCancelled &&
+          updatedAt == other.updatedAt;
 
   @override
-  int get hashCode => id.hashCode;
+  int get hashCode => Object.hash(
+    id,
+    fairId,
+    title,
+    amountPaise,
+    paidAmountPaise,
+    outstandingAmountPaise,
+    paymentStatus,
+    isCancelled,
+    updatedAt,
+  );
 }

@@ -60,7 +60,7 @@ class _InventoryCarryForwardScreenState
       appBar: AppBar(
         title: const Text('Inventory Carry-Forward'),
         actions: [
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

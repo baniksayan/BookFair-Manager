@@ -31,6 +31,9 @@ class BookDetailsScreen extends ConsumerWidget {
 
     final bookAsync = ref.watch(bookDetailsStreamProvider(bookId));
     final movementsAsync = ref.watch(bookStockMovementsStreamProvider(bookId));
+    final purchaseItemsAsync = ref.watch(
+      purchaseItemsForBookStreamProvider(bookId),
+    );
 
     return Scaffold(
       appBar: AppAppBar(
@@ -66,13 +69,23 @@ class BookDetailsScreen extends ConsumerWidget {
               }
 
               final movements = movementsAsync.value ?? [];
+              final purchaseItems = purchaseItemsAsync.value ?? [];
               final availableStock =
                   InventoryCostCalculator.calculateAvailableStock(movements);
 
-              // Calculate perpetual weighted average cost
-              final avgCostPaise =
-                  book.estimatedCostPaise ??
-                  (book.mrpPaise > 0 ? (book.mrpPaise * 0.4).round() : 0);
+              // Calculate perpetual weighted average cost from purchase batches & opening stock
+              final hasCostBasis =
+                  purchaseItems.isNotEmpty ||
+                  (book.isPreviousStock &&
+                      (book.estimatedCostPaise ?? 0) > 0 &&
+                      availableStock > 0);
+              final avgCostPaise = purchaseItems.isNotEmpty
+                  ? InventoryCostCalculator
+                        .calculateBookWeightedAverageCostPaise(
+                          book: book,
+                          purchaseItemsForBook: purchaseItems,
+                        )
+                  : (hasCostBasis ? (book.estimatedCostPaise ?? 0) : 0);
 
               final pricingAnalysis = InventoryCostCalculator.analyzePricing(
                 mrpPaise: book.mrpPaise,
@@ -249,12 +262,16 @@ class BookDetailsScreen extends ConsumerWidget {
                           child: _buildFinancialCell(
                             context,
                             label: 'WEIGHTED AVG COST',
-                            value: CurrencyFormatter.format(
-                              pricingAnalysis.averageCost,
-                            ),
-                            caption: book.isPreviousStock
-                                ? 'Est. Opening Acquisition'
-                                : 'Perpetual Weighted Unit Cost',
+                            value: hasCostBasis
+                                ? CurrencyFormatter.formatPaise(
+                                    pricingAnalysis.averageCostPaise,
+                                  )
+                                : 'N/A',
+                            caption: !hasCostBasis
+                                ? 'No stock / batches recorded'
+                                : (purchaseItems.isNotEmpty
+                                      ? 'Weighted across ${purchaseItems.length} batch(es)'
+                                      : 'Est. Opening Acquisition'),
                           ),
                         ),
                         AppSpacing.gapW12,
@@ -262,11 +279,14 @@ class BookDetailsScreen extends ConsumerWidget {
                           child: _buildFinancialCell(
                             context,
                             label: 'EXPECTED GROSS PROFIT',
-                            value: CurrencyFormatter.format(
-                              pricingAnalysis.expectedGrossProfit,
-                            ),
-                            caption:
-                                '${pricingAnalysis.grossMarginPercentage}% Gross Margin',
+                            value: hasCostBasis
+                                ? CurrencyFormatter.formatPaise(
+                                    pricingAnalysis.expectedGrossProfitPaise,
+                                  )
+                                : 'N/A',
+                            caption: hasCostBasis
+                                ? '${pricingAnalysis.grossMarginPercentage}% Gross Margin'
+                                : 'Requires acquisition cost',
                           ),
                         ),
                       ],

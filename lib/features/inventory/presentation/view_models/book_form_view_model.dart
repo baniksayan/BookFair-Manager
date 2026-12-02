@@ -148,6 +148,7 @@ class BookFormViewModel extends Notifier<BookFormState> {
     );
   }
 
+  void setFairId(String fairId) => state = state.copyWith(fairId: fairId);
   void setTitle(String val) => state = state.copyWith(title: val);
   void setSubtitle(String val) => state = state.copyWith(subtitle: val);
   void setAuthor(String val) => state = state.copyWith(author: val);

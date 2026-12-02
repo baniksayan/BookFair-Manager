@@ -231,19 +231,12 @@ class PosCartViewModel extends Notifier<PosCartState> {
       fairId: state.fairId,
     );
 
-    // Fetch weighted average acquisition cost for this book title
-    final batches = await inventoryRepo.getAllPurchaseBatches(
-      fairId: state.fairId,
-    );
-    final allItems = <dynamic>[];
-    for (final b in batches) {
-      final bItems = await inventoryRepo.getItemsForBatch(b.id);
-      allItems.addAll(bItems.where((i) => i.bookId == book.id));
-    }
+    // Fetch weighted average acquisition cost for this book title across purchase batches
+    final allItems = await inventoryRepo.getItemsForBook(book.id);
     final weightedCost =
         InventoryCostCalculator.calculateBookWeightedAverageCostPaise(
           book: book,
-          purchaseItemsForBook: allItems.cast(),
+          purchaseItemsForBook: allItems,
         );
     final isCostUnknown =
         weightedCost <= 0 &&

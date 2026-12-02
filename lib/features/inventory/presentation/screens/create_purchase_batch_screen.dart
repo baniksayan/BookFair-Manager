@@ -13,6 +13,8 @@ import '../../../../core/components/app_text_field.dart';
 import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/responsive_layout.dart';
+import '../../../book_fairs/presentation/view_models/book_fair_providers.dart';
+import '../../../cashbook/presentation/view_models/cashbook_providers.dart';
 import '../../domain/entities/book.dart';
 import '../view_models/inventory_providers.dart';
 import '../view_models/purchase_batch_form_view_model.dart';
@@ -35,6 +37,7 @@ class _CreatePurchaseBatchScreenState
   late final TextEditingController _invoiceController;
   late final TextEditingController _referenceController;
   late final TextEditingController _additionalChargesController;
+  late final TextEditingController _paidAmountController;
   late final TextEditingController _notesController;
 
   @override
@@ -43,6 +46,7 @@ class _CreatePurchaseBatchScreenState
     _invoiceController = TextEditingController();
     _referenceController = TextEditingController();
     _additionalChargesController = TextEditingController(text: '0');
+    _paidAmountController = TextEditingController();
     _notesController = TextEditingController();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -57,6 +61,7 @@ class _CreatePurchaseBatchScreenState
     _invoiceController.dispose();
     _referenceController.dispose();
     _additionalChargesController.dispose();
+    _paidAmountController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -86,9 +91,10 @@ class _CreatePurchaseBatchScreenState
     } else {
       final state = ref.read(purchaseBatchFormViewModelProvider);
       final err =
+          state.validationErrors['general'] ??
           state.validationErrors['items'] ??
           state.validationErrors['quantity'] ??
-          state.validationErrors['general'] ??
+          state.validationErrors['paidAmount'] ??
           'Please ensure all items and quantities are valid.';
       AppSnackbar.show(
         context,
@@ -100,10 +106,27 @@ class _CreatePurchaseBatchScreenState
 
   void _showAddBookDialog(List<Book> books) {
     if (books.isEmpty) {
-      AppSnackbar.show(
-        context,
-        message: 'No books available. Create books in catalogue first.',
-        variant: AppSnackbarVariant.info,
+      showDialog<void>(
+        context: context,
+        builder: (dCtx) => AlertDialog(
+          title: const Text('No Books in Catalogue'),
+          content: const Text(
+            'Create your first book title in the Master Catalogue before adding items to a purchase batch.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(dCtx).pop();
+                context.push('/inventory/books/create');
+              },
+              child: const Text('Add Book Title'),
+            ),
+          ],
+        ),
       );
       return;
     }
@@ -208,6 +231,47 @@ class _CreatePurchaseBatchScreenState
 
     final suppliers = ref.watch(suppliersStreamProvider).value ?? [];
     final books = ref.watch(booksStreamProvider(null)).value ?? [];
+    final fairs = (ref.watch(bookFairsStreamProvider).value ?? [])
+        .where((f) => !f.isArchived)
+        .toList();
+    final accounts = (ref.watch(cashbookAccountsStreamProvider(null)).value ??
+            [])
+        .where((a) => a.isActive)
+        .toList();
+
+    // Auto-select active fair if available when form opened globally
+    if (state.fairId == 'global' && widget.fairId == 'global' && fairs.isNotEmpty) {
+      Future.microtask(() {
+        if (mounted &&
+            ref.read(purchaseBatchFormViewModelProvider).fairId == 'global') {
+          vm.setFairId(fairs.first.id);
+        }
+      });
+    }
+
+    // Auto-select matching cashbook account when Paid/Partial
+    final needsPaymentAccount =
+        state.paymentStatus.toLowerCase() == 'paid' ||
+        state.paymentStatus.toLowerCase() == 'partial';
+    if (needsPaymentAccount &&
+        state.paidFromAccountId == null &&
+        accounts.isNotEmpty) {
+      Future.microtask(() {
+        if (mounted &&
+            ref.read(purchaseBatchFormViewModelProvider).paidFromAccountId ==
+                null) {
+          final methodLower = state.paymentMethod.toLowerCase();
+          final matched = accounts.where((a) {
+            final t = a.accountType.toLowerCase();
+            if (methodLower.contains('cash')) return t == 'cash';
+            if (methodLower.contains('upi')) return t == 'upi';
+            if (methodLower.contains('bank')) return t == 'bank';
+            return false;
+          }).firstOrNull ?? accounts.first;
+          vm.setPaidFromAccountId(matched.id);
+        }
+      });
+    }
 
     return Scaffold(
       appBar: const AppAppBar(
@@ -236,6 +300,32 @@ class _CreatePurchaseBatchScreenState
                           ),
                         ),
                         AppSpacing.gapH16,
+                        if (fairs.isNotEmpty) ...[
+                          AppDropdown<String>(
+                            label: 'Allocate Stock to Book Fair',
+                            value: state.fairId,
+                            prefixIcon: const Icon(
+                              Icons.store_rounded,
+                              size: 20,
+                            ),
+                            items: [
+                              const DropdownMenuItem(
+                                value: 'global',
+                                child: Text('Central Warehouse (Global Pool)'),
+                              ),
+                              ...fairs.map(
+                                (f) => DropdownMenuItem(
+                                  value: f.id,
+                                  child: Text(f.name),
+                                ),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) vm.setFairId(val);
+                            },
+                          ),
+                          AppSpacing.gapH16,
+                        ],
                         Row(
                           children: [
                             Expanded(
@@ -325,6 +415,50 @@ class _CreatePurchaseBatchScreenState
                             ),
                           ],
                         ),
+                        if (needsPaymentAccount) ...[
+                          AppSpacing.gapH16,
+                          if (state.paymentStatus.toLowerCase() == 'partial') ...[
+                            AppTextField(
+                              controller: _paidAmountController,
+                              label: 'Paid Amount Now (₹) *',
+                              hint: 'e.g. 5000',
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              errorText: state.validationErrors['paidAmount'],
+                              onChanged: vm.setPaidAmount,
+                            ),
+                            AppSpacing.gapH16,
+                          ],
+                          if (accounts.isNotEmpty)
+                            AppDropdown<String>(
+                              label: 'Paid From Cashbook Account *',
+                              value:
+                                  accounts.any(
+                                    (a) => a.id == state.paidFromAccountId,
+                                  )
+                                  ? state.paidFromAccountId
+                                  : accounts.first.id,
+                              items: accounts.map((a) {
+                                return DropdownMenuItem(
+                                  value: a.id,
+                                  child: Text(
+                                    '${a.accountName} (${CurrencyFormatter.formatPaise(a.currentBalancePaise)})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: vm.setPaidFromAccountId,
+                            )
+                          else
+                            Text(
+                              'No active cashbook accounts found. Create an account in Cashbook or mark payment Pending.',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.error,
+                              ),
+                            ),
+                        ],
                       ],
                     ),
                   ),
@@ -439,7 +573,7 @@ class _CreatePurchaseBatchScreenState
                                       initialValue: item.quantity.toString(),
                                       keyboardType: TextInputType.number,
                                       decoration: InputDecoration(
-                                        labelText: 'Copies (Qty)',
+                                        labelText: 'Qty',
                                         fillColor: colors.surfaceSecondary,
                                         contentPadding:
                                             const EdgeInsets.symmetric(

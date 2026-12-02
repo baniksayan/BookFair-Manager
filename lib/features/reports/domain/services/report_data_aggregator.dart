@@ -5,7 +5,9 @@ import 'package:bookfair_manager/core/database/database_exceptions.dart';
 import 'package:bookfair_manager/features/accounting/domain/services/accounting_calculator.dart';
 import 'package:bookfair_manager/features/book_fairs/domain/entities/book_fair.dart';
 import 'package:bookfair_manager/features/book_fairs/domain/entities/investment.dart';
+import 'package:bookfair_manager/features/book_fairs/domain/entities/partner.dart';
 import 'package:bookfair_manager/features/inventory/domain/entities/stock_movement.dart';
+import 'package:bookfair_manager/features/inventory/domain/services/inventory_cost_calculator.dart';
 import 'package:bookfair_manager/features/sales/domain/entities/sale_item.dart';
 import 'package:bookfair_manager/features/sales/domain/entities/sale_receipt.dart';
 import 'package:bookfair_manager/features/settlement/domain/entities/partner_settlement.dart';
@@ -161,12 +163,30 @@ class ReportDataAggregator {
       final sign = m.toEntity().movementType.isAddition ? 1 : -1;
       stockMap[m.bookId] = (stockMap[m.bookId] ?? 0) + (m.quantity * sign);
     }
+    final allPurchaseItemsByBook = <String, List<dynamic>>{};
+    for (final item in db.purchaseItems.values) {
+      allPurchaseItemsByBook
+          .putIfAbsent(item.bookId, () => [])
+          .add(item.toEntity());
+    }
+
     int remainingInventoryValuationPaise = 0;
     for (final entry in stockMap.entries) {
       if (entry.value > 0) {
-        final book = db.books.get(entry.key);
-        final cost = book?.estimatedCostPaise ?? 0;
-        remainingInventoryValuationPaise += entry.value * cost;
+        final bookModel = db.books.get(entry.key);
+        if (bookModel == null) continue;
+        final book = bookModel.toEntity();
+        final purchaseItems =
+            (allPurchaseItemsByBook[entry.key] ?? const []).cast();
+        final weightedCost =
+            InventoryCostCalculator.calculateBookWeightedAverageCostPaise(
+              book: book,
+              purchaseItemsForBook: purchaseItems.cast(),
+            );
+        final effectiveCost = weightedCost > 0
+            ? weightedCost
+            : (book.estimatedCostPaise ?? 0);
+        remainingInventoryValuationPaise += entry.value * effectiveCost;
       }
     }
 
@@ -418,7 +438,18 @@ class ReportDataAggregator {
       final available =
           (opening + purchases + contributions + transfersIn + returns) -
           (sales + damaged + transfersOut);
-      final unitCost = book.estimatedCostPaise ?? 0;
+      final bookPurchaseItems = db.purchaseItems.values
+          .where((item) => item.bookId == book.id)
+          .map((item) => item.toEntity())
+          .toList();
+      final weightedCost =
+          InventoryCostCalculator.calculateBookWeightedAverageCostPaise(
+            book: book,
+            purchaseItemsForBook: bookPurchaseItems,
+          );
+      final unitCost = weightedCost > 0
+          ? weightedCost
+          : (book.estimatedCostPaise ?? 0);
       final valuation = available > 0 ? available * unitCost : 0;
 
       if (available > 0) {
@@ -498,7 +529,9 @@ class ReportDataAggregator {
 
       final batchPayments = db.paymentRecords.values.where(
         (p) =>
-            p.relatedEntityType == 'purchase' && p.relatedEntityId == batch.id,
+            (p.relatedEntityType == 'purchase' ||
+                p.relatedEntityType == 'purchase_batch') &&
+            p.relatedEntityId == batch.id,
       );
       int paidAmount = batchPayments.fold<int>(0, (s, p) => s + p.amountPaise);
       if (paidAmount == 0 && batch.paymentStatus.toLowerCase() == 'paid') {
@@ -698,19 +731,7 @@ class ReportDataAggregator {
         .map((m) => m.toEntity())
         .toList();
 
-    final agreementModel = db.profitSharingAgreements.values
-        .where((a) => a.fairId == fairId)
-        .firstOrNull;
-    final agreement =
-        agreementModel?.toEntity() ??
-        (partners.isNotEmpty
-            ? ProfitSharingAgreement.createEqual(
-                id: 'agr_equal_$fairId',
-                fairId: fairId,
-                partnerIds: partners.map((p) => p.id).toList(),
-                effectiveDate: DateTime.now(),
-              )
-            : null);
+    final agreement = _resolveAgreement(fairId, partners);
 
     final partnerSettlements = agreement != null
         ? settlementCalculator.calculateFairSettlement(
@@ -876,19 +897,7 @@ class ReportDataAggregator {
         .map((m) => m.toEntity())
         .toList();
 
-    final agreementModel = db.profitSharingAgreements.values
-        .where((a) => a.fairId == fairId)
-        .firstOrNull;
-    final agreement =
-        agreementModel?.toEntity() ??
-        (partners.isNotEmpty
-            ? ProfitSharingAgreement.createEqual(
-                id: 'agr_equal_$fairId',
-                fairId: fairId,
-                partnerIds: partners.map((p) => p.id).toList(),
-                effectiveDate: DateTime.now(),
-              )
-            : null);
+    final agreement = _resolveAgreement(fairId, partners);
 
     final settlements = agreement != null
         ? settlementCalculator.calculateFairSettlement(
@@ -1123,6 +1132,47 @@ class ReportDataAggregator {
       businessName: 'BookFair Manager',
       isDuplicateCopy: isDuplicateCopy,
       generatedAt: DateTime.now(),
+    );
+  }
+
+  ProfitSharingAgreement? _resolveAgreement(
+    String fairId,
+    List<Partner> partners,
+  ) {
+    final existing = db.profitSharingAgreements.values
+        .where((a) => a.fairId == fairId)
+        .firstOrNull;
+    if (existing != null) {
+      return existing.toEntity();
+    }
+    if (partners.isEmpty) return null;
+
+    final shares = <String, double>{};
+    double configuredSum = 0.0;
+    for (final p in partners) {
+      final pct = p.profitSharingPercentage ?? 0.0;
+      shares[p.id] = pct;
+      configuredSum += pct;
+    }
+
+    if (configuredSum > 0 && (configuredSum - 100.0).abs() <= 0.1) {
+      final now = DateTime.now();
+      return ProfitSharingAgreement(
+        id: 'agr_partners_$fairId',
+        fairId: fairId,
+        method: ProfitSharingMethod.customPercentage,
+        partnerShares: shares,
+        effectiveDate: now,
+        createdAt: now,
+        updatedAt: now,
+      );
+    }
+
+    return ProfitSharingAgreement.createEqual(
+      id: 'agr_equal_$fairId',
+      fairId: fairId,
+      partnerIds: partners.map((p) => p.id).toList(),
+      effectiveDate: DateTime.now(),
     );
   }
 }

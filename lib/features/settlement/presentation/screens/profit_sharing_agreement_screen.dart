@@ -57,7 +57,7 @@ class _ProfitSharingAgreementScreenState
       appBar: AppBar(
         title: const Text('Profit-Sharing Agreement'),
         actions: [
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

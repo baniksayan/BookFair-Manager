@@ -314,7 +314,7 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
                 ),
                 const SizedBox(height: AppSpacing.s2),
                 Text(
-                  '${tx.transactionDate.day}/${tx.transactionDate.month}/${tx.transactionDate.year} • Type: ${tx.transactionType}',
+                  '${tx.transactionDate.day}/${tx.transactionDate.month}/${tx.transactionDate.year} • Type: ${tx.transactionType.split('_').map((w) => w.isEmpty ? '' : '${w[0].toUpperCase()}${w.substring(1)}').join(' ')}',
                   style: textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceMuted,
                   ),

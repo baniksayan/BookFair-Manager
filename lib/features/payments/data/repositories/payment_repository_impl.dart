@@ -366,6 +366,8 @@ class PaymentRepositoryImpl implements PaymentRepository {
               totalAcquisitionCostPaise: batchModel.totalAcquisitionCostPaise,
               paymentStatus: newStatus,
               supplierId: batchModel.supplierId,
+              invoiceNumber: batchModel.invoiceNumber,
+              purchaseReference: batchModel.purchaseReference,
               paymentMethod: batchModel.paymentMethod,
               notes: batchModel.notes,
               createdAtEpoch: batchModel.createdAtEpoch,

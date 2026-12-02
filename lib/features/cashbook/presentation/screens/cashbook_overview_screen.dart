@@ -61,7 +61,7 @@ class _CashbookOverviewScreenState
             onPressed: () =>
                 context.pushNamed(RouteNames.cashbookCreateTransfer),
           ),
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),
@@ -510,7 +510,7 @@ class _CashbookOverviewScreenState
                 ),
                 const SizedBox(height: AppSpacing.s2),
                 Text(
-                  '${tx.transactionDate.day}/${tx.transactionDate.month}/${tx.transactionDate.year} • ${tx.transactionType}',
+                  '${tx.transactionDate.day}/${tx.transactionDate.month}/${tx.transactionDate.year} • ${tx.transactionType.split('_').map((w) => w.isEmpty ? '' : '${w[0].toUpperCase()}${w.substring(1)}').join(' ')}',
                   style: textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceMuted,
                   ),

@@ -180,9 +180,8 @@ class _AppPhotonAutocompleteFieldState
     });
 
     if (_suggestions.isEmpty && query.trim().length >= widget.minChars) {
-      // Keep overlay showing so empty state is visible
-      _showDropdown();
-    } else if (_suggestions.isNotEmpty) {
+      if (_focusNode.hasFocus) _showDropdown();
+    } else if (_suggestions.isNotEmpty && _focusNode.hasFocus) {
       _showDropdown();
     } else {
       _hideDropdown();
@@ -248,7 +247,10 @@ class _AppPhotonAutocompleteFieldState
 
     return TapRegion(
       groupId: _tapRegionGroupId,
-      onTapOutside: (_) => _hideDropdown(),
+      onTapOutside: (_) {
+        _hideDropdown();
+        if (_focusNode.hasFocus) _focusNode.unfocus();
+      },
       child: CompositedTransformTarget(
         link: _layerLink,
         child: OverlayPortal(
@@ -284,9 +286,11 @@ class _AppPhotonAutocompleteFieldState
         targetAnchor: Alignment.bottomLeft,
         followerAnchor: Alignment.topLeft,
         offset: const Offset(0, 4.0),
-        child: TapRegion(
-          groupId: _tapRegionGroupId,
-          child: Material(
+        child: IgnorePointer(
+          ignoring: _suggestions.isEmpty,
+          child: TapRegion(
+            groupId: _tapRegionGroupId,
+            child: Material(
             elevation: 8.0,
             shadowColor: colors.primaryDark,
             color: colors.surface,
@@ -301,6 +305,7 @@ class _AppPhotonAutocompleteFieldState
               child: _buildDropdownContent(colors, textTheme),
             ),
           ),
+        ),
         ),
       ),
     );

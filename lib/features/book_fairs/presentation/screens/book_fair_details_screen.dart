@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
@@ -17,6 +18,7 @@ import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/responsive_layout.dart';
+import '../../../accounting/presentation/view_models/accounting_providers.dart';
 import '../../domain/entities/book_fair.dart';
 import '../../domain/entities/partner.dart';
 import '../view_models/book_fair_providers.dart';
@@ -38,6 +40,7 @@ class BookFairDetailsScreen extends ConsumerWidget {
       investmentsForFairStreamProvider(fairId),
     );
     final finSummary = ref.watch(fairFinancialSummaryProvider(fairId));
+    final accountingMetrics = ref.watch(financialMetricsProvider(fairId));
 
     return Scaffold(
       appBar: AppAppBar(
@@ -99,6 +102,8 @@ class BookFairDetailsScreen extends ConsumerWidget {
                       context,
                       fair,
                       finSummary,
+                      accountingMetrics.totalExpensesPaise +
+                          accountingMetrics.totalPurchaseOutlayPaise,
                       investments.isNotEmpty,
                     ),
                     AppSpacing.gapH24,
@@ -116,8 +121,8 @@ class BookFairDetailsScreen extends ConsumerWidget {
                     _buildManagementActions(context, ref, fair),
                     AppSpacing.gapH24,
 
-                    // --- Section E: Future Modules (Stage 03+) ---
-                    _buildFutureModulesSection(context),
+                    // --- Section E: Live Operational Modules ---
+                    _buildOperationalModulesSection(context, fair),
                     AppSpacing.gapH32,
                   ],
                 ),
@@ -222,6 +227,7 @@ class BookFairDetailsScreen extends ConsumerWidget {
     BuildContext context,
     BookFair fair,
     FairFinancialSummary fin,
+    int committedSpendPaise,
     bool hasInvestments,
   ) {
     final colors = context.colors;
@@ -308,35 +314,66 @@ class BookFairDetailsScreen extends ConsumerWidget {
         ),
         AppSpacing.gapH8,
 
-        // Financial disclaimer note
-        Container(
-          padding: AppSpacing.insetAll12,
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: AppRadius.brMedium,
-            border: Border.all(color: colors.border, width: 1.0),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.info_outline_rounded,
-                size: 16.0,
-                color: colors.textSecondary,
-              ),
-              AppSpacing.gapW8,
-              Expanded(
-                child: Text(
-                  'Note: Figures above reflect capital contributions and planning estimates only. Cash registers, sales, and operational expenses will activate in Stage 03.',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colors.textSecondary,
-                    fontSize: 11.0,
+        // Live Budget Utilisation & Overrun Alert
+        if (fair.estimatedBudgetPaise > 0) ...[
+          Builder(
+            builder: (context) {
+              final ratio = committedSpendPaise / fair.estimatedBudgetPaise;
+              final pct = (ratio * 100).round();
+              final isOverrun = committedSpendPaise > fair.estimatedBudgetPaise;
+              final isNearLimit = !isOverrun && ratio >= 0.8;
+              final diffPaise =
+                  (fair.estimatedBudgetPaise - committedSpendPaise).abs();
+              final bannerColor = isOverrun
+                  ? colors.error
+                  : (isNearLimit ? colors.warning : colors.success);
+              final statusLabel = isOverrun
+                  ? 'Budget Overrun: Committed expenses & purchases (${CurrencyFormatter.formatPaise(committedSpendPaise)}) exceed planned budget by ${CurrencyFormatter.formatPaise(diffPaise)}.'
+                  : isNearLimit
+                  ? 'Budget Warning ($pct% utilised): ${CurrencyFormatter.formatPaise(diffPaise)} remaining out of ${CurrencyFormatter.formatPaise(fair.estimatedBudgetPaise)}.'
+                  : 'Budget Health ($pct% utilised): ${CurrencyFormatter.formatPaise(committedSpendPaise)} committed against ${CurrencyFormatter.formatPaise(fair.estimatedBudgetPaise)} target.';
+
+              return Container(
+                padding: AppSpacing.insetAll12,
+                decoration: BoxDecoration(
+                  color: bannerColor.withValues(alpha: 0.08),
+                  borderRadius: AppRadius.brMedium,
+                  border: Border.all(
+                    color: bannerColor.withValues(alpha: 0.4),
+                    width: 1.0,
                   ),
                 ),
-              ),
-            ],
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      isOverrun
+                          ? Icons.warning_amber_rounded
+                          : (isNearLimit
+                                ? Icons.trending_up_rounded
+                                : Icons.check_circle_outline_rounded),
+                      size: 16.0,
+                      color: bannerColor,
+                    ),
+                    AppSpacing.gapW8,
+                    Expanded(
+                      child: Text(
+                        statusLabel,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: isOverrun ? colors.error : colors.textPrimary,
+                          fontSize: 11.0,
+                          fontWeight: isOverrun
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-        ),
+        ],
       ],
     );
   }
@@ -530,31 +567,46 @@ class BookFairDetailsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildFutureModulesSection(BuildContext context) {
+  Widget _buildOperationalModulesSection(BuildContext context, BookFair fair) {
     final colors = context.colors;
     final textTheme = context.textTheme;
 
     final modules = [
-      ('Book Inventory', Icons.menu_book_outlined, 'Batch & condition catalog'),
       (
-        'Purchase Orders',
-        Icons.receipt_long_outlined,
-        'Vendor stock acquisition',
+        'Partner Settlement & Closing',
+        Icons.handshake_outlined,
+        'Profit distribution, daily cash & fair closing wizard',
+        () => context.pushNamed(RouteNames.settlementDashboard),
       ),
       (
         'Sales Point-of-Sale',
         Icons.point_of_sale_outlined,
-        'Daily cash & UPI register',
+        'Daily cash & UPI checkout counter',
+        () => context.pushNamed(RouteNames.posSalesCounter),
+      ),
+      (
+        'Book Inventory',
+        Icons.menu_book_outlined,
+        'Stock valuation, batches & catalog',
+        () => context.pushNamed(RouteNames.inventory),
+      ),
+      (
+        'Purchase Orders',
+        Icons.receipt_long_outlined,
+        'Vendor consignments & payments',
+        () => context.pushNamed(RouteNames.purchaseHistory),
       ),
       (
         'Stall Expenses',
         Icons.money_off_csred_outlined,
-        'Rent, decor & overheads',
+        'Rent, decor, utilities & staff payouts',
+        () => context.pushNamed(RouteNames.expenses),
       ),
       (
-        'Settlements & Reports',
-        Icons.pie_chart_outline_rounded,
-        'Partner P&L distribution',
+        'Reports & Exports',
+        Icons.picture_as_pdf_outlined,
+        'PDF statements, 8-sheet Excel & CSV exports',
+        () => context.pushNamed(RouteNames.reports),
       ),
     ];
 
@@ -565,7 +617,7 @@ class BookFairDetailsScreen extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Planned Modules',
+              'Operational Modules',
               style: textTheme.titleLarge?.copyWith(
                 fontFamily: 'Georgia',
                 fontWeight: FontWeight.w700,
@@ -573,45 +625,50 @@ class BookFairDetailsScreen extends ConsumerWidget {
               ),
             ),
             const AppBadge(
-              label: 'STAGE 03+',
-              variant: AppBadgeVariant.neutral,
+              label: 'LIVE',
+              variant: AppBadgeVariant.success,
             ),
           ],
         ),
         AppSpacing.gapH4,
         Text(
-          'Operational business workflows scheduled for subsequent releases',
+          'Open active stall workflows for ${fair.name}',
           style: textTheme.bodySmall?.copyWith(color: colors.textSecondary),
         ),
         AppSpacing.gapH12,
         AppCard(
           padding: EdgeInsets.zero,
           child: Column(
-            children: modules.map((m) {
-              return ListTile(
-                leading: Icon(m.$2, color: colors.disabled, size: 22.0),
-                title: Text(
-                  m.$1,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colors.textSecondary,
-                    fontWeight: FontWeight.w600,
+            children: modules.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final m = entry.value;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (idx > 0) Divider(color: colors.divider, height: 1.0),
+                  ListTile(
+                    leading: Icon(m.$2, color: colors.primary, size: 22.0),
+                    title: Text(
+                      m.$1,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      m.$3,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: colors.textSecondary,
+                      size: 20.0,
+                    ),
+                    onTap: m.$4,
                   ),
-                ),
-                subtitle: Text(
-                  m.$3,
-                  style: textTheme.bodySmall?.copyWith(color: colors.disabled),
-                ),
-                trailing: const AppBadge(
-                  label: 'PLANNED',
-                  variant: AppBadgeVariant.neutral,
-                ),
-                onTap: () {
-                  AppSnackbar.show(
-                    context,
-                    message:
-                        '${m.$1} will be introduced in the next development stage.',
-                  );
-                },
+                ],
               );
             }).toList(),
           ),

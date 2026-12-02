@@ -128,9 +128,16 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
       appBar: AppBar(
         title: const Text('Package Import Preview'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: [
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.xl + MediaQuery.of(context).viewPadding.bottom,
+          ),
+          children: [
           // If Invalid: Show Fatal Errors
           if (!preview.isValid) ...[
             Container(
@@ -331,6 +338,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
             ),
           ],
         ],
+        ),
       ),
     );
   }

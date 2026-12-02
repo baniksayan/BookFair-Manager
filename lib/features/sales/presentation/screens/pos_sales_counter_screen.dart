@@ -192,21 +192,64 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
     );
   }
 
-  void _openCheckoutSheet(PosCartState cartState) {
+  void _openCheckoutSheet(PosCartState cartState, {BuildContext? feedbackContext}) {
+    final notifyCtx = feedbackContext ?? context;
     if (cartState.items.isEmpty) {
-      AppSnackbar.show(context, message: 'Cart is empty. Add books to bill.');
+      if (feedbackContext != null) {
+        showDialog<void>(
+          context: feedbackContext,
+          builder: (dCtx) => AlertDialog(
+            title: const Text('Cart Empty'),
+            content: const Text('Add books to the cart before proceeding to checkout.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dCtx).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        AppSnackbar.show(notifyCtx, message: 'Cart is empty. Add books to bill.');
+      }
       return;
     }
     if (cartState.hasStockWarnings) {
-      AppSnackbar.show(
-        context,
-        message: 'Cart contains out-of-stock titles. Manager authorization required before checkout.',
-        variant: AppSnackbarVariant.error,
-      );
+      if (feedbackContext != null) {
+        showDialog<void>(
+          context: feedbackContext,
+          builder: (dCtx) => AlertDialog(
+            title: const Text('Stock Authorization Required'),
+            content: const Text(
+              'Cart contains out-of-stock titles. Tap "Authorize" on each highlighted item to approve a Manager Stock Override before checkout.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dCtx).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        AppSnackbar.show(
+          notifyCtx,
+          message:
+              'Cart contains out-of-stock titles. Manager authorization required before checkout.',
+          variant: AppSnackbarVariant.error,
+        );
+      }
       return;
     }
 
     final effectiveFairId = _selectedFairId ?? 'global';
+    if (effectiveFairId == 'global' || effectiveFairId.trim().isEmpty) {
+      AppSnackbar.showError(
+        notifyCtx,
+        'Please select an active Book Fair before checkout.',
+      );
+      return;
+    }
 
     showModalBottomSheet(
       context: context,
@@ -217,6 +260,9 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
           fairId: effectiveFairId,
           totalPayablePaise: cartState.totalPayablePaise,
           onCheckoutSuccess: (receipt) {
+            if (Navigator.of(context).canPop() && feedbackContext != null) {
+              Navigator.of(context).pop();
+            }
             context.pushNamed(
               RouteNames.saleReceiptDetails,
               pathParameters: {'id': receipt.id},
@@ -224,6 +270,101 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
           },
         );
       },
+    );
+  }
+
+  Future<void> _showAllocateFromGlobalDialog(
+    Book book,
+    int globalPoolStock,
+  ) async {
+    final fairId = _selectedFairId;
+    if (fairId == null || fairId == 'global') return;
+    final qtyController = TextEditingController(
+      text: globalPoolStock.toString(),
+    );
+
+    await showDialog<void>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('Allocate Stock to Fair'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '"${book.title}" has $globalPoolStock copies in the Central Warehouse (Global Pool) and 0 copies allocated to this fair.',
+            ),
+            AppSpacing.gapH12,
+            AppTextField(
+              controller: qtyController,
+              label: 'Copies to Allocate to Fair',
+              keyboardType: TextInputType.number,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(dCtx).pop();
+              ref.read(posCartViewModelProvider.notifier).addBook(book);
+              AppSnackbar.show(
+                context,
+                message:
+                    'Added "${book.title}" to cart. Open Cart to authorize Manager Override.',
+              );
+            },
+            child: const Text('Use Override Instead'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final qty = int.tryParse(qtyController.text.trim()) ?? 0;
+              if (qty <= 0 || qty > globalPoolStock) {
+                AppSnackbar.showError(
+                  context,
+                  'Enter a valid quantity (1–$globalPoolStock).',
+                );
+                return;
+              }
+              final repo = ref.read(inventoryRepositoryProvider);
+              final now = DateTime.now();
+              await repo.recordStockMovement(
+                StockMovement(
+                  id: 'alloc_out_${now.microsecondsSinceEpoch}',
+                  fairId: 'global',
+                  bookId: book.id,
+                  quantity: qty,
+                  movementType: StockMovementType.transferOut,
+                  movementDate: now,
+                  notes: 'Allocated from Central Pool to fair $fairId',
+                  createdAt: now,
+                ),
+              );
+              await repo.recordStockMovement(
+                StockMovement(
+                  id: 'alloc_in_${now.microsecondsSinceEpoch}',
+                  fairId: fairId,
+                  bookId: book.id,
+                  quantity: qty,
+                  movementType: StockMovementType.transferIn,
+                  movementDate: now,
+                  notes: 'Received allocation from Central Pool',
+                  createdAt: now,
+                ),
+              );
+              if (dCtx.mounted) Navigator.of(dCtx).pop();
+              if (mounted) {
+                await ref.read(posCartViewModelProvider.notifier).addBook(book);
+                if (!mounted) return;
+                AppSnackbar.showSuccess(
+                  context,
+                  'Allocated $qty copies to this fair and added to cart.',
+                );
+              }
+            },
+            child: const Text('Allocate & Add'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -238,6 +379,7 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
     final stockMovementsAsync = ref.watch(
       stockMovementsStreamProvider(_selectedFairId),
     );
+    final allMovementsAsync = ref.watch(stockMovementsStreamProvider(null));
     final cartState = ref.watch(posCartViewModelProvider);
 
     return Scaffold(
@@ -269,6 +411,7 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
                       fairsAsync,
                       booksAsync,
                       stockMovementsAsync,
+                      allMovementsAsync,
                     ),
                   ),
                   const VerticalDivider(width: 1),
@@ -288,6 +431,7 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
                       fairsAsync,
                       booksAsync,
                       stockMovementsAsync,
+                      allMovementsAsync,
                     ),
                   ),
                   _buildMobileCartSummaryBar(colors, textTheme, cartState),
@@ -303,8 +447,10 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
     AsyncValue<List<BookFair>> fairsAsync,
     AsyncValue<List<Book>> booksAsync,
     AsyncValue<List<StockMovement>> stockMovementsAsync,
+    AsyncValue<List<StockMovement>> allMovementsAsync,
   ) {
     final movements = stockMovementsAsync.value ?? [];
+    final allMovements = allMovementsAsync.value ?? [];
 
     return Column(
       children: [
@@ -388,9 +534,29 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
                 itemCount: activeBooks.length,
                 itemBuilder: (context, index) {
                   final book = activeBooks[index];
-                  final availableStock = movements
-                      .where((m) => m.bookId == book.id)
-                      .fold<int>(0, (sum, m) => sum + m.netDelta);
+                  final availableStock = _selectedFairId != null
+                      ? movements
+                          .where(
+                            (m) =>
+                                m.bookId == book.id &&
+                                m.fairId == _selectedFairId,
+                          )
+                          .fold<int>(0, (sum, m) => sum + m.netDelta)
+                      : allMovements
+                          .where((m) => m.bookId == book.id)
+                          .fold<int>(0, (sum, m) => sum + m.netDelta);
+
+                  final globalPoolStock = _selectedFairId != null
+                      ? allMovements
+                          .where(
+                            (m) =>
+                                m.bookId == book.id &&
+                                (m.fairId == 'global' || m.fairId.isEmpty),
+                          )
+                          .fold<int>(0, (sum, m) => sum + m.netDelta)
+                      : 0;
+
+                  final isOutOfStock = availableStock <= 0;
 
                   return AppCard(
                     margin: const EdgeInsets.only(bottom: AppSpacing.s8),
@@ -457,10 +623,14 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
                                   AppBadge(
                                     label: availableStock > 0
                                         ? '$availableStock In Stock'
-                                        : 'Out of Stock',
+                                        : (globalPoolStock > 0
+                                              ? '0 Fair ($globalPoolStock Pool)'
+                                              : 'Out of Stock'),
                                     variant: availableStock > 0
                                         ? AppBadgeVariant.success
-                                        : AppBadgeVariant.error,
+                                        : (globalPoolStock > 0
+                                              ? AppBadgeVariant.warning
+                                              : AppBadgeVariant.error),
                                   ),
                                 ],
                               ),
@@ -468,18 +638,72 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
                           ),
                         ),
                         AppSpacing.gapW8,
-                        IconButton.filledTonal(
-                          icon: const Icon(
-                            Icons.add_shopping_cart_rounded,
-                            size: 20,
+                        if (!isOutOfStock)
+                          IconButton.filledTonal(
+                            icon: const Icon(
+                              Icons.add_shopping_cart_rounded,
+                              size: 20,
+                            ),
+                            tooltip: 'Add to Cart',
+                            onPressed: () {
+                              if (_selectedFairId == null) {
+                                AppSnackbar.show(
+                                  context,
+                                  message:
+                                      'Please select an active Book Fair above before adding to Cart.',
+                                );
+                                return;
+                              }
+                              ref
+                                  .read(posCartViewModelProvider.notifier)
+                                  .addBook(book);
+                            },
+                          )
+                        else
+                          IconButton.outlined(
+                            icon: Icon(
+                              globalPoolStock > 0
+                                  ? Icons.move_to_inbox_rounded
+                                  : Icons.remove_shopping_cart_outlined,
+                              size: 20,
+                              color: globalPoolStock > 0
+                                  ? colors.warning
+                                  : colors.onSurfaceMuted,
+                            ),
+                            style: IconButton.styleFrom(
+                              side: BorderSide(
+                                color: globalPoolStock > 0
+                                    ? colors.warning.withValues(alpha: 0.6)
+                                    : colors.borderSubtle,
+                              ),
+                            ),
+                            tooltip: globalPoolStock > 0
+                                ? 'Allocate from Central Pool'
+                                : 'Out of Stock',
+                            onPressed: () {
+                              if (_selectedFairId == null) {
+                                AppSnackbar.showError(
+                                  context,
+                                  '${book.title} is out of stock. Also select an active Book Fair above first.',
+                                );
+                                return;
+                              }
+                              if (globalPoolStock > 0) {
+                                _showAllocateFromGlobalDialog(
+                                  book,
+                                  globalPoolStock,
+                                );
+                                return;
+                              }
+                              ref
+                                  .read(posCartViewModelProvider.notifier)
+                                  .addBook(book);
+                              AppSnackbar.showWarning(
+                                context,
+                                '"${book.title}" has 0 recorded stock. Open Cart → Authorize for Manager Stock Override.',
+                              );
+                            },
                           ),
-                          tooltip: 'Add to Cart',
-                          onPressed: () {
-                            ref
-                                .read(posCartViewModelProvider.notifier)
-                                .addBook(book);
-                          },
-                        ),
                       ],
                     ),
                   );
@@ -495,8 +719,9 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
   Widget _buildCartPanel(
     AppColorScheme colors,
     TextTheme textTheme,
-    PosCartState cartState,
-  ) {
+    PosCartState cartState, {
+    BuildContext? feedbackContext,
+  }) {
     return Container(
       color: colors.surface,
       child: Column(
@@ -646,7 +871,10 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
                   text: 'Proceed to Checkout',
                   icon: Icons.payment_outlined,
                   onPressed: cartState.items.isNotEmpty
-                      ? () => _openCheckoutSheet(cartState)
+                      ? () => _openCheckoutSheet(
+                          cartState,
+                          feedbackContext: feedbackContext,
+                        )
                       : null,
                 ),
               ],
@@ -697,10 +925,30 @@ class _PosSalesCounterScreenState extends ConsumerState<PosSalesCounterScreen> {
               showModalBottomSheet(
                 context: context,
                 isScrollControlled: true,
+                useSafeArea: true,
                 builder: (ctx) {
-                  return SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.85,
-                    child: _buildCartPanel(colors, textTheme, cartState),
+                  return Consumer(
+                    builder: (sheetCtx, sheetRef, _) {
+                      final liveCart = sheetRef.watch(posCartViewModelProvider);
+                      final media = MediaQuery.of(sheetCtx);
+                      return SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            bottom: media.viewInsets.bottom,
+                          ),
+                          child: SizedBox(
+                            height: media.size.height * 0.85,
+                            child: _buildCartPanel(
+                              colors,
+                              textTheme,
+                              liveCart,
+                              feedbackContext: sheetCtx,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   );
                 },
               );

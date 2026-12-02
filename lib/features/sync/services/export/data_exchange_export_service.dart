@@ -116,39 +116,56 @@ class DataExchangeExportServiceImpl implements DataExchangeExportService {
     final packageId = 'pkg_${_uuid.v4()}';
     final now = DateTime.now().toUtc();
 
+    final isFullBackup = exportType == ExchangeExportType.fullBackup;
+
     // 1. Gather filtered entity lists
-    final fairs = _filterFairs(fairIdFilter, sinceFilter);
-    final fairIds = fairs.map((f) => f.id).toSet();
-    if (fairIdFilter != null) fairIds.add(fairIdFilter);
+    final fairs = _filterFairs(fairIdFilter, sinceFilter, isFullBackup);
+    final fairIds = isFullBackup ? <String>{} : fairs.map((f) => f.id).toSet();
+    if (!isFullBackup && fairIdFilter != null) fairIds.add(fairIdFilter);
 
-    final partners = _filterPartners(fairIds, sinceFilter);
-    final investments = _filterInvestments(fairIds, sinceFilter);
-    final purchaseBatches = _filterBatches(fairIds, sinceFilter);
+    final partners = _filterPartners(fairIds, sinceFilter, isFullBackup);
+    final investments = _filterInvestments(fairIds, sinceFilter, isFullBackup);
+    final stockMovements = _filterStockMovements(fairIds, sinceFilter, isFullBackup);
+    final referencedBatchIds = stockMovements
+        .map((m) => m.referenceId)
+        .whereType<String>()
+        .toSet();
+    final purchaseBatches = _filterBatches(
+      fairIds,
+      sinceFilter,
+      isFullBackup,
+      referencedBatchIds: referencedBatchIds,
+    );
     final batchIds = purchaseBatches.map((b) => b.id).toSet();
-    final purchaseItems = _filterPurchaseItems(batchIds, sinceFilter);
+    final purchaseItems = _filterPurchaseItems(batchIds, sinceFilter, isFullBackup);
 
-    // Referenced Books: all books in purchase items, stock movements, sale items, or all if full backup
-    final books = _filterBooks(fairIds, batchIds, sinceFilter, exportType == ExchangeExportType.fullBackup);
-    final suppliers = _filterSuppliers(purchaseBatches, exportType == ExchangeExportType.fullBackup);
-
-    final stockMovements = _filterStockMovements(fairIds, sinceFilter);
-    final expenses = _filterExpenses(fairIds, sinceFilter);
-    final expenseCategories = _db.expenseCategories.values.map((m) => m.toEntity()).toList();
-    final cashbookAccounts = _filterAccounts(fairIds, sinceFilter);
-    final accountIds = cashbookAccounts.map((a) => a.id).toSet();
-    final accountTransactions = _filterTransactions(fairIds, accountIds, sinceFilter);
-    final paymentRecords = _filterPayments(fairIds, sinceFilter);
-
-    final salesReceipts = _filterReceipts(fairIds, sinceFilter);
+    final salesReceipts = _filterReceipts(fairIds, sinceFilter, isFullBackup);
     final receiptIds = salesReceipts.map((r) => r.id).toSet();
-    final saleItems = _filterSaleItems(receiptIds, sinceFilter);
+    final saleItems = _filterSaleItems(receiptIds, sinceFilter, isFullBackup);
 
-    final partnerLoans = _filterLoans(fairIds, sinceFilter);
-    final partnerSettlements = _filterSettlements(fairIds, sinceFilter);
-    final profitSharingAgreements = _filterAgreements(fairIds, sinceFilter);
-    final cashReconciliations = _filterCashReconciliations(fairIds, sinceFilter);
-    final inventoryTransfers = _filterTransfers(fairIds, sinceFilter);
-    final fairClosingSnapshots = _filterClosingSnapshots(fairIds, sinceFilter);
+    // Referenced Books: all books in fair, purchase items, stock movements, sale items, or all if full backup
+    final books = _filterBooks(
+      fairIds,
+      batchIds,
+      receiptIds,
+      sinceFilter,
+      isFullBackup,
+    );
+    final suppliers = _filterSuppliers(purchaseBatches, isFullBackup);
+
+    final expenses = _filterExpenses(fairIds, sinceFilter, isFullBackup);
+    final expenseCategories = _db.expenseCategories.values.map((m) => m.toEntity()).toList();
+    final cashbookAccounts = _filterAccounts(fairIds, sinceFilter, isFullBackup);
+    final accountIds = cashbookAccounts.map((a) => a.id).toSet();
+    final accountTransactions = _filterTransactions(fairIds, accountIds, sinceFilter, isFullBackup);
+    final paymentRecords = _filterPayments(fairIds, sinceFilter, isFullBackup);
+
+    final partnerLoans = _filterLoans(fairIds, sinceFilter, isFullBackup);
+    final partnerSettlements = _filterSettlements(fairIds, sinceFilter, isFullBackup);
+    final profitSharingAgreements = _filterAgreements(fairIds, sinceFilter, isFullBackup);
+    final cashReconciliations = _filterCashReconciliations(fairIds, sinceFilter, isFullBackup);
+    final inventoryTransfers = _filterTransfers(fairIds, sinceFilter, isFullBackup);
+    final fairClosingSnapshots = _filterClosingSnapshots(fairIds, sinceFilter, isFullBackup);
 
     // 2. Prepare JSON data map
     final dataFiles = <String, List<dynamic>>{
@@ -289,43 +306,75 @@ class DataExchangeExportServiceImpl implements DataExchangeExportService {
 
   // --- Filtering Helpers ---
 
-  List<BookFair> _filterFairs(String? fairId, DateTime? since) {
+  List<BookFair> _filterFairs(String? fairId, DateTime? since, bool includeAll) {
     var list = _db.bookFairs.values.map((m) => m.toEntity()).toList();
-    if (fairId != null) list = list.where((f) => f.id == fairId).toList();
+    if (!includeAll && fairId != null) {
+      list = list.where((f) => f.id == fairId).toList();
+    }
     if (since != null) list = list.where((f) => f.updatedAt.isAfter(since)).toList();
     return list;
   }
 
-  List<Partner> _filterPartners(Set<String> fairIds, DateTime? since) {
+  List<Partner> _filterPartners(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.partners.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((p) => fairIds.contains(p.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((p) => fairIds.contains(p.fairId)).toList();
+    }
     if (since != null) list = list.where((p) => p.updatedAt.isAfter(since)).toList();
     return list;
   }
 
-  List<inv.Investment> _filterInvestments(Set<String> fairIds, DateTime? since) {
+  List<inv.Investment> _filterInvestments(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.investments.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((i) => fairIds.contains(i.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((i) => fairIds.contains(i.fairId)).toList();
+    }
     if (since != null) list = list.where((i) => i.updatedAt.isAfter(since)).toList();
     return list;
   }
 
-  List<PurchaseBatch> _filterBatches(Set<String> fairIds, DateTime? since) {
+  List<PurchaseBatch> _filterBatches(
+    Set<String> fairIds,
+    DateTime? since,
+    bool includeAll, {
+    Set<String> referencedBatchIds = const {},
+  }) {
     var list = _db.purchaseBatches.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((b) => fairIds.contains(b.fairId)).toList();
+    if (!includeAll) {
+      list = list
+          .where(
+            (b) =>
+                fairIds.contains(b.fairId) || referencedBatchIds.contains(b.id),
+          )
+          .toList();
+    }
     if (since != null) list = list.where((b) => b.createdAt.isAfter(since)).toList();
     return list;
   }
 
-  List<PurchaseItem> _filterPurchaseItems(Set<String> batchIds, DateTime? since) {
+  List<PurchaseItem> _filterPurchaseItems(Set<String> batchIds, DateTime? since, bool includeAll) {
     var list = _db.purchaseItems.values.map((m) => m.toEntity()).toList();
-    if (batchIds.isNotEmpty) list = list.where((pi) => batchIds.contains(pi.batchId)).toList();
+    if (!includeAll) {
+      if (batchIds.isEmpty) return const [];
+      list = list.where((pi) => batchIds.contains(pi.batchId)).toList();
+    }
     return list;
   }
 
-  List<Book> _filterBooks(Set<String> fairIds, Set<String> batchIds, DateTime? since, bool includeAll) {
+  List<Book> _filterBooks(
+    Set<String> fairIds,
+    Set<String> batchIds,
+    Set<String> receiptIds,
+    DateTime? since,
+    bool includeAll,
+  ) {
     var all = _db.books.values.map((m) => m.toEntity()).toList();
-    if (includeAll) return all;
+    if (includeAll) {
+      if (since != null) all = all.where((b) => b.updatedAt.isAfter(since)).toList();
+      return all;
+    }
 
     final referencedBookIds = <String>{};
     for (final b in all) {
@@ -338,7 +387,7 @@ class DataExchangeExportServiceImpl implements DataExchangeExportService {
       if (fairIds.contains(sm.fairId)) referencedBookIds.add(sm.bookId);
     }
     for (final si in _db.saleItems.values) {
-      referencedBookIds.add(si.bookId);
+      if (receiptIds.contains(si.receiptId)) referencedBookIds.add(si.bookId);
     }
 
     var list = all.where((b) => referencedBookIds.contains(b.id)).toList();
@@ -353,9 +402,10 @@ class DataExchangeExportServiceImpl implements DataExchangeExportService {
     return all.where((s) => supplierIds.contains(s.id)).toList();
   }
 
-  List<StockMovement> _filterStockMovements(Set<String> fairIds, DateTime? since) {
+  List<StockMovement> _filterStockMovements(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.stockMovements.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) {
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
       list = list.where((sm) => fairIds.contains(sm.fairId)).toList();
     }
     if (since != null) {
@@ -364,79 +414,110 @@ class DataExchangeExportServiceImpl implements DataExchangeExportService {
     return list;
   }
 
-  List<Expense> _filterExpenses(Set<String> fairIds, DateTime? since) {
+  List<Expense> _filterExpenses(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.expenses.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((e) => fairIds.contains(e.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((e) => fairIds.contains(e.fairId)).toList();
+    }
     if (since != null) list = list.where((e) => e.updatedAt.isAfter(since)).toList();
     return list;
   }
 
-  List<CashbookAccount> _filterAccounts(Set<String> fairIds, DateTime? since) {
+  List<CashbookAccount> _filterAccounts(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.cashbookAccounts.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((a) => fairIds.contains(a.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((a) => fairIds.contains(a.fairId)).toList();
+    }
     if (since != null) list = list.where((a) => a.updatedAt.isAfter(since)).toList();
     return list;
   }
 
-  List<AccountTransaction> _filterTransactions(Set<String> fairIds, Set<String> accountIds, DateTime? since) {
+  List<AccountTransaction> _filterTransactions(Set<String> fairIds, Set<String> accountIds, DateTime? since, bool includeAll) {
     var list = _db.accountTransactions.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((t) => fairIds.contains(t.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((t) => fairIds.contains(t.fairId)).toList();
+    }
     if (since != null) list = list.where((t) => t.transactionDate.isAfter(since) || t.createdAt.isAfter(since)).toList();
     return list;
   }
 
-  List<PaymentRecord> _filterPayments(Set<String> fairIds, DateTime? since) {
+  List<PaymentRecord> _filterPayments(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.paymentRecords.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((p) => fairIds.contains(p.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((p) => fairIds.contains(p.fairId)).toList();
+    }
     if (since != null) list = list.where((p) => p.paymentDate.isAfter(since) || p.createdAt.isAfter(since)).toList();
     return list;
   }
 
-  List<SaleReceipt> _filterReceipts(Set<String> fairIds, DateTime? since) {
+  List<SaleReceipt> _filterReceipts(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.salesReceipts.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((r) => fairIds.contains(r.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((r) => fairIds.contains(r.fairId)).toList();
+    }
     if (since != null) list = list.where((r) => r.createdAt.isAfter(since)).toList();
     return list;
   }
 
-  List<SaleItem> _filterSaleItems(Set<String> receiptIds, DateTime? since) {
+  List<SaleItem> _filterSaleItems(Set<String> receiptIds, DateTime? since, bool includeAll) {
     var list = _db.saleItems.values.map((m) => m.toEntity()).toList();
-    if (receiptIds.isNotEmpty) list = list.where((si) => receiptIds.contains(si.receiptId)).toList();
+    if (!includeAll) {
+      if (receiptIds.isEmpty) return const [];
+      list = list.where((si) => receiptIds.contains(si.receiptId)).toList();
+    }
     if (since != null) list = list.where((si) => si.createdAt.isAfter(since)).toList();
     return list;
   }
 
-  List<PartnerLoan> _filterLoans(Set<String> fairIds, DateTime? since) {
+  List<PartnerLoan> _filterLoans(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.partnerLoans.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((l) => fairIds.contains(l.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((l) => fairIds.contains(l.fairId)).toList();
+    }
     if (since != null) list = list.where((l) => l.updatedAt.isAfter(since)).toList();
     return list;
   }
 
-  List<PartnerSettlement> _filterSettlements(Set<String> fairIds, DateTime? since) {
+  List<PartnerSettlement> _filterSettlements(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.partnerSettlements.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((s) => fairIds.contains(s.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((s) => fairIds.contains(s.fairId)).toList();
+    }
     if (since != null) list = list.where((s) => s.createdAt.isAfter(since)).toList();
     return list;
   }
 
-  List<ProfitSharingAgreement> _filterAgreements(Set<String> fairIds, DateTime? since) {
+  List<ProfitSharingAgreement> _filterAgreements(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.profitSharingAgreements.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((a) => fairIds.contains(a.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((a) => fairIds.contains(a.fairId)).toList();
+    }
     if (since != null) list = list.where((a) => a.updatedAt.isAfter(since)).toList();
     return list;
   }
 
-  List<DailyCashReconciliation> _filterCashReconciliations(Set<String> fairIds, DateTime? since) {
+  List<DailyCashReconciliation> _filterCashReconciliations(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.dailyCashReconciliations.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((d) => fairIds.contains(d.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((d) => fairIds.contains(d.fairId)).toList();
+    }
     if (since != null) list = list.where((d) => d.createdAt.isAfter(since)).toList();
     return list;
   }
 
-  List<InventoryTransfer> _filterTransfers(Set<String> fairIds, DateTime? since) {
+  List<InventoryTransfer> _filterTransfers(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.inventoryTransfers.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) {
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
       list = list.where((t) => fairIds.contains(t.sourceFairId) || fairIds.contains(t.destinationFairId)).toList();
     }
     if (since != null) {
@@ -445,9 +526,12 @@ class DataExchangeExportServiceImpl implements DataExchangeExportService {
     return list;
   }
 
-  List<FairClosingSnapshot> _filterClosingSnapshots(Set<String> fairIds, DateTime? since) {
+  List<FairClosingSnapshot> _filterClosingSnapshots(Set<String> fairIds, DateTime? since, bool includeAll) {
     var list = _db.fairClosingSnapshots.values.map((m) => m.toEntity()).toList();
-    if (fairIds.isNotEmpty) list = list.where((s) => fairIds.contains(s.fairId)).toList();
+    if (!includeAll) {
+      if (fairIds.isEmpty) return const [];
+      list = list.where((s) => fairIds.contains(s.fairId)).toList();
+    }
     if (since != null) list = list.where((s) => s.closedAt.isAfter(since)).toList();
     return list;
   }

@@ -174,7 +174,17 @@ class CreateBookFairViewModel extends Notifier<CreateBookFairState> {
     );
   }
 
-  void setName(String val) => state = state.copyWith(name: val);
+  Map<String, String> _clearError(String key) {
+    if (!state.validationErrors.containsKey(key)) {
+      return state.validationErrors;
+    }
+    return Map<String, String>.from(state.validationErrors)..remove(key);
+  }
+
+  void setName(String val) => state = state.copyWith(
+    name: val,
+    validationErrors: _clearError('name'),
+  );
 
   void setLocation(String val) {
     final trimmed = val.trim();
@@ -183,7 +193,11 @@ class CreateBookFairViewModel extends Notifier<CreateBookFairState> {
         state.selectedLocation!.name != trimmed &&
         state.selectedLocation!.venueFormattedName != trimmed;
 
-    state = state.copyWith(location: val, clearSelectedLocation: isDifferent);
+    state = state.copyWith(
+      location: val,
+      clearSelectedLocation: isDifferent,
+      validationErrors: _clearError('location'),
+    );
   }
 
   void setCity(String val) {
@@ -192,11 +206,14 @@ class CreateBookFairViewModel extends Notifier<CreateBookFairState> {
     state = state.copyWith(
       city: val,
       clearCoordinates: cityChanged && state.selectedLocation == null,
+      validationErrors: _clearError('city'),
     );
   }
 
-  void setStateProvince(String val) =>
-      state = state.copyWith(stateProvince: val);
+  void setStateProvince(String val) => state = state.copyWith(
+    stateProvince: val,
+    validationErrors: _clearError('stateProvince'),
+  );
 
   void onVenueSelected(PhotonPlace place) {
     state = state.copyWith(
@@ -237,15 +254,25 @@ class CreateBookFairViewModel extends Notifier<CreateBookFairState> {
     );
   }
 
-  void setStartDate(DateTime val) => state = state.copyWith(startDate: val);
-  void setEndDate(DateTime val) => state = state.copyWith(endDate: val);
+  void setStartDate(DateTime val) => state = state.copyWith(
+    startDate: val,
+    validationErrors: _clearError('startDate'),
+  );
+  void setEndDate(DateTime val) => state = state.copyWith(
+    endDate: val,
+    validationErrors: _clearError('endDate'),
+  );
   void setSetupDate(DateTime? val) => state = state.copyWith(setupDate: val);
   void setClosingDate(DateTime? val) =>
       state = state.copyWith(closingDate: val);
-  void setEstimatedBudget(String val) =>
-      state = state.copyWith(estimatedBudget: val);
-  void setInitialInvestment(String val) =>
-      state = state.copyWith(initialInvestment: val);
+  void setEstimatedBudget(String val) => state = state.copyWith(
+    estimatedBudget: val,
+    validationErrors: _clearError('estimatedBudget'),
+  );
+  void setInitialInvestment(String val) => state = state.copyWith(
+    initialInvestment: val,
+    validationErrors: _clearError('initialInvestment'),
+  );
   void setCurrency(String val) => state = state.copyWith(currency: val);
   void setNumPartners(int val) => state = state.copyWith(numPartners: val);
   void setPartnershipType(String val) =>
@@ -325,7 +352,7 @@ class CreateBookFairViewModel extends Notifier<CreateBookFairState> {
           startDate: state.startDate!,
           endDate: state.endDate!,
           setupDate: state.setupDate,
-          closingDate: state.closingDate ?? state.endDate,
+          closingDate: existingFair?.closingDate,
           estimatedBudgetPaise: budgetPaise,
           initialInvestmentPaise: investmentPaise,
           currency: state.currency,
@@ -355,7 +382,7 @@ class CreateBookFairViewModel extends Notifier<CreateBookFairState> {
           startDate: state.startDate!,
           endDate: state.endDate!,
           setupDate: state.setupDate,
-          closingDate: state.closingDate ?? state.endDate,
+          closingDate: null,
           estimatedBudgetPaise: budgetPaise,
           initialInvestmentPaise: investmentPaise,
           currency: state.currency,

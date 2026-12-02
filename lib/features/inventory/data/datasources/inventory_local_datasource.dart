@@ -23,6 +23,8 @@ abstract interface class InventoryLocalDataSource {
   Future<PurchaseBatchModel?> getPurchaseBatchById(String id);
   Future<List<PurchaseItemModel>> getItemsForBatch(String batchId);
   Future<List<PurchaseItemModel>> getItemsForBook(String bookId);
+  Stream<List<PurchaseItemModel>> watchItemsForBook(String bookId);
+  Stream<List<PurchaseItemModel>> watchAllPurchaseItems();
   Future<void> createPurchaseBatch({
     required PurchaseBatchModel batch,
     required List<PurchaseItemModel> items,
@@ -190,6 +192,25 @@ class InventoryLocalDataSourceImpl implements InventoryLocalDataSource {
     return _db.purchaseItems.values
         .where((item) => item.bookId == bookId)
         .toList();
+  }
+
+  @override
+  Stream<List<PurchaseItemModel>> watchItemsForBook(String bookId) async* {
+    yield _db.purchaseItems.values
+        .where((item) => item.bookId == bookId)
+        .toList();
+    yield* _db.purchaseItems.watch().map(
+      (_) =>
+          _db.purchaseItems.values.where((i) => i.bookId == bookId).toList(),
+    );
+  }
+
+  @override
+  Stream<List<PurchaseItemModel>> watchAllPurchaseItems() async* {
+    yield _db.purchaseItems.values.toList();
+    yield* _db.purchaseItems.watch().map(
+      (_) => _db.purchaseItems.values.toList(),
+    );
   }
 
   @override

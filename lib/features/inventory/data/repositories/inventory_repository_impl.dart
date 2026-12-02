@@ -100,8 +100,38 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
   @override
   Future<void> updateBook(Book book) async {
+    final existing = await _dataSource.getBookById(book.id);
     final updated = book.copyWith(updatedAt: DateTime.now());
     await _dataSource.updateBook(BookModel.fromEntity(updated));
+
+    // Reconcile opening stock ledger movement if opening stock settings changed
+    final existingOpeningQty = existing?.openingStockQuantity ?? 0;
+    final targetOpeningQty =
+        updated.isPreviousStock ? updated.openingStockQuantity : 0;
+    if (existingOpeningQty != targetOpeningQty ||
+        (existing?.isPreviousStock != updated.isPreviousStock)) {
+      final delta = targetOpeningQty - existingOpeningQty;
+      if (delta != 0) {
+        final now = DateTime.now();
+        final movement = StockMovement(
+          id: _uuid.v4(),
+          fairId: updated.fairId,
+          bookId: updated.id,
+          quantity: delta,
+          movementType: existingOpeningQty == 0 && delta > 0
+              ? StockMovementType.openingStock
+              : StockMovementType.manualAdjustment,
+          movementDate: now,
+          notes: existingOpeningQty == 0
+              ? 'Initial opening / previous stock registration'
+              : 'Opening stock adjusted from $existingOpeningQty to $targetOpeningQty copies',
+          createdAt: now,
+        );
+        await _dataSource.recordStockMovement(
+          StockMovementModel.fromEntity(movement),
+        );
+      }
+    }
 
     await _activityLogRepo.logEvent(
       ActivityLog(
@@ -159,6 +189,26 @@ class InventoryRepositoryImpl implements InventoryRepository {
   Future<List<PurchaseItem>> getItemsForBatch(String batchId) async {
     final models = await _dataSource.getItemsForBatch(batchId);
     return models.map((m) => m.toEntity()).toList();
+  }
+
+  @override
+  Future<List<PurchaseItem>> getItemsForBook(String bookId) async {
+    final models = await _dataSource.getItemsForBook(bookId);
+    return models.map((m) => m.toEntity()).toList();
+  }
+
+  @override
+  Stream<List<PurchaseItem>> watchItemsForBook(String bookId) {
+    return _dataSource
+        .watchItemsForBook(bookId)
+        .map((models) => models.map((m) => m.toEntity()).toList());
+  }
+
+  @override
+  Stream<List<PurchaseItem>> watchAllPurchaseItems() {
+    return _dataSource
+        .watchAllPurchaseItems()
+        .map((models) => models.map((m) => m.toEntity()).toList());
   }
 
   @override

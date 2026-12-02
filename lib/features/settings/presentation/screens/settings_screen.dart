@@ -408,7 +408,7 @@ class SettingsScreen extends ConsumerWidget {
                       _buildInfoRow(
                         context,
                         label: 'Release Version',
-                        value: '${AppConstants.appVersion} (Stage 04)',
+                        value: '${AppConstants.appVersion} (Production)',
                       ),
                       const Divider(),
                       _buildInfoRow(
@@ -420,7 +420,7 @@ class SettingsScreen extends ConsumerWidget {
                       _buildInfoRow(
                         context,
                         label: 'Local Persistence Engine',
-                        value: 'Hive v2.2.3 (10 Box Collections)',
+                        value: 'Hive v2.2.3 (Offline Box Registry)',
                         badge: const AppBadge(
                           label: 'ACTIVE',
                           variant: AppBadgeVariant.success,

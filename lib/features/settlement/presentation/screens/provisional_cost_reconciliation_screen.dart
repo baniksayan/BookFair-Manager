@@ -60,7 +60,7 @@ class _ProvisionalCostReconciliationScreenState
       appBar: AppBar(
         title: const Text('Provisional Cost Resolution'),
         actions: [
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

@@ -240,6 +240,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         },
       ),
 
+      // Expense History (must be declared before /expenses/:id wildcard)
+      GoRoute(
+        path: RoutePaths.expenseHistory,
+        name: RouteNames.expenseHistory,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ExpenseHistoryScreen(),
+      ),
+
       // Expense Details
       GoRoute(
         path: RoutePaths.expenseDetails,
@@ -260,14 +268,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final id = state.pathParameters['id']!;
           return AddEditExpenseScreen(expenseId: id);
         },
-      ),
-
-      // Expense History
-      GoRoute(
-        path: RoutePaths.expenseHistory,
-        name: RouteNames.expenseHistory,
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => const ExpenseHistoryScreen(),
       ),
 
       // --- Stage 04 Cashbook Module Routes ---

@@ -5,6 +5,7 @@ enum ContributionType {
   online,
   bookInventory,
   equipment,
+  timeContribution,
   other;
 
   String get displayName {
@@ -17,6 +18,8 @@ enum ContributionType {
         return 'Book Inventory Contribution';
       case ContributionType.equipment:
         return 'Equipment Contribution';
+      case ContributionType.timeContribution:
+        return 'Time / Labor Contribution';
       case ContributionType.other:
         return 'Other Contribution';
     }
@@ -33,6 +36,11 @@ enum ContributionType {
         return ContributionType.bookInventory;
       case 'equipment':
         return ContributionType.equipment;
+      case 'timecontribution':
+      case 'time contribution':
+      case 'time / labor contribution':
+      case 'labor':
+        return ContributionType.timeContribution;
       case 'other':
       default:
         return ContributionType.other;

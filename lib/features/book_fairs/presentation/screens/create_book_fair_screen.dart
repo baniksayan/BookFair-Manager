@@ -340,6 +340,7 @@ class _CreateBookFairScreenState extends ConsumerState<CreateBookFairScreen> {
                                 builder: (context, constraints) {
                                   final isWide = constraints.maxWidth > 450;
                                   final cityField = AppPhotonAutocompleteField(
+                                    key: const ValueKey('fair_city_field'),
                                     controller: _cityController,
                                     label: 'City',
                                     hint: 'e.g. Kolkata',
@@ -365,6 +366,7 @@ class _CreateBookFairScreenState extends ConsumerState<CreateBookFairScreen> {
                                   );
 
                                   final stateField = AppPhotonAutocompleteField(
+                                    key: const ValueKey('fair_state_field'),
                                     controller: _stateController,
                                     label: 'State / Province',
                                     hint: 'e.g. West Bengal',
@@ -430,13 +432,16 @@ class _CreateBookFairScreenState extends ConsumerState<CreateBookFairScreen> {
                                 onTap: () => _selectStartDate(context),
                                 child: AbsorbPointer(
                                   child: AppTextField(
-                                    key: ValueKey(state.startDate),
+                                    key: ValueKey('start_${state.startDate}'),
                                     label: AppStrings.fieldStartDate,
-                                    hint: state.startDate != null
+                                    initialValue: state.startDate != null
                                         ? DateFormatter.formatDisplay(
                                             state.startDate!,
                                           )
-                                        : AppStrings.fieldStartDateHint,
+                                        : null,
+                                    hint: state.startDate == null
+                                        ? AppStrings.fieldStartDateHint
+                                        : null,
                                     prefixIcon: Icon(
                                       Icons.date_range_rounded,
                                       color: colors.textSecondary,
@@ -453,13 +458,16 @@ class _CreateBookFairScreenState extends ConsumerState<CreateBookFairScreen> {
                                 onTap: () => _selectEndDate(context),
                                 child: AbsorbPointer(
                                   child: AppTextField(
-                                    key: ValueKey(state.endDate),
+                                    key: ValueKey('end_${state.endDate}'),
                                     label: AppStrings.fieldEndDate,
-                                    hint: state.endDate != null
+                                    initialValue: state.endDate != null
                                         ? DateFormatter.formatDisplay(
                                             state.endDate!,
                                           )
-                                        : AppStrings.fieldEndDateHint,
+                                        : null,
+                                    hint: state.endDate == null
+                                        ? AppStrings.fieldEndDateHint
+                                        : null,
                                     prefixIcon: Icon(
                                       Icons.event_available_rounded,
                                       color: colors.textSecondary,
@@ -717,6 +725,7 @@ class _CreateBookFairScreenState extends ConsumerState<CreateBookFairScreen> {
                           ],
                         ),
                         AppSpacing.gapH32,
+                        const SizedBox(height: 64.0),
                       ],
                     ),
                   ),

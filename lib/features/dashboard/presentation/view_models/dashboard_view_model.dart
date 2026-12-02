@@ -88,13 +88,13 @@ class DashboardViewModel extends Notifier<DashboardState> {
           .where((f) => f.status == BookFairStatus.upcoming)
           .length;
 
-      // Sum total investments across all fairs
+      // Sum total investments across all active fairs (including initial seed capital if no itemized entries yet)
       var totalInvestmentPaise = 0;
-      for (final fair in fairs) {
+      for (final fair in nonArchived) {
         final invs = await investmentRepo.getInvestmentsForFair(fair.id);
-        for (final inv in invs) {
-          totalInvestmentPaise += inv.amountPaise;
-        }
+        final fairInvSum = invs.fold<int>(0, (sum, inv) => sum + inv.amountPaise);
+        totalInvestmentPaise +=
+            fairInvSum > 0 ? fairInvSum : fair.initialInvestmentPaise;
       }
 
       // Determine featured active or upcoming fair

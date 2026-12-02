@@ -55,6 +55,8 @@ class _RecordInvestmentSheetState extends ConsumerState<RecordInvestmentSheet> {
   final _amountController = TextEditingController();
   final _refController = TextEditingController();
   final _notesController = TextEditingController();
+  final _hoursController = TextEditingController();
+  final _hourlyRateController = TextEditingController();
 
   @override
   void initState() {
@@ -64,11 +66,13 @@ class _RecordInvestmentSheetState extends ConsumerState<RecordInvestmentSheet> {
         investmentFormViewModelProvider(widget.fairId).notifier,
       );
       if (widget.investmentToEdit != null) {
-        vm.loadForEdit(widget.investmentToEdit!);
-        _amountController.text = widget.investmentToEdit!.amount
-            .toStringAsFixed(0);
-        _refController.text = widget.investmentToEdit!.referenceNumber ?? '';
-        _notesController.text = widget.investmentToEdit!.notes;
+        final inv = widget.investmentToEdit!;
+        vm.loadForEdit(inv);
+        _amountController.text = inv.amountPaise % 100 == 0
+            ? inv.amount.toStringAsFixed(0)
+            : inv.amount.toStringAsFixed(2);
+        _refController.text = inv.referenceNumber ?? '';
+        _notesController.text = inv.notes;
       } else {
         vm.reset(defaultPartnerId: widget.preselectedPartnerId);
       }
@@ -80,7 +84,37 @@ class _RecordInvestmentSheetState extends ConsumerState<RecordInvestmentSheet> {
     _amountController.dispose();
     _refController.dispose();
     _notesController.dispose();
+    _hoursController.dispose();
+    _hourlyRateController.dispose();
     super.dispose();
+  }
+
+  void _recalculateTimeValue() {
+    final hours = double.tryParse(_hoursController.text.trim()) ?? 0;
+    final rate = double.tryParse(_hourlyRateController.text.trim()) ?? 0;
+    if (hours > 0 && rate > 0) {
+      final total = hours * rate;
+      final formatted = total == total.roundToDouble()
+          ? total.toStringAsFixed(0)
+          : total.toStringAsFixed(2);
+      _amountController.text = formatted;
+      final vm = ref.read(
+        investmentFormViewModelProvider(widget.fairId).notifier,
+      );
+      vm.setAmount(formatted);
+      if (_notesController.text.trim().isEmpty ||
+          _notesController.text.contains('hrs @')) {
+        final hrsStr = hours == hours.roundToDouble()
+            ? hours.toStringAsFixed(0)
+            : hours.toStringAsFixed(1);
+        final rateStr = rate == rate.roundToDouble()
+            ? rate.toStringAsFixed(0)
+            : rate.toStringAsFixed(2);
+        final summary = '$hrsStr hrs @ ₹$rateStr/hr';
+        _notesController.text = summary;
+        vm.setNotes(summary);
+      }
+    }
   }
 
   Future<void> _selectDate(BuildContext context) async {
@@ -184,9 +218,20 @@ class _RecordInvestmentSheetState extends ConsumerState<RecordInvestmentSheet> {
             ? state.partnerId
             : partners.first.id;
 
-        return SingleChildScrollView(
-          padding: AppSpacing.insetAll20,
-          child: Column(
+        if (state.partnerId.isEmpty && partners.isNotEmpty) {
+          Future.microtask(() {
+            if (mounted &&
+                ref.read(investmentFormViewModelProvider(widget.fairId)).partnerId.isEmpty) {
+              vm.setPartnerId(partners.first.id);
+            }
+          });
+        }
+
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: AppSpacing.insetAll20,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -269,6 +314,36 @@ class _RecordInvestmentSheetState extends ConsumerState<RecordInvestmentSheet> {
               AppSpacing.gapH16,
 
               // Date & Reference
+              if (state.contributionType == ContributionType.timeContribution) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppTextField(
+                        controller: _hoursController,
+                        label: 'Hours Worked',
+                        hint: 'e.g. 8',
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onChanged: (_) => _recalculateTimeValue(),
+                      ),
+                    ),
+                    AppSpacing.gapW12,
+                    Expanded(
+                      child: AppTextField(
+                        controller: _hourlyRateController,
+                        label: 'Hourly Rate (₹)',
+                        hint: 'e.g. 250',
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onChanged: (_) => _recalculateTimeValue(),
+                      ),
+                    ),
+                  ],
+                ),
+                AppSpacing.gapH16,
+              ],
               Row(
                 children: [
                   Expanded(
@@ -278,11 +353,14 @@ class _RecordInvestmentSheetState extends ConsumerState<RecordInvestmentSheet> {
                         child: AppTextField(
                           key: ValueKey(state.contributionDate),
                           label: 'Transaction Date',
-                          hint: state.contributionDate != null
+                          initialValue: state.contributionDate != null
                               ? DateFormatter.formatDisplay(
                                   state.contributionDate!,
                                 )
-                              : 'Select date',
+                              : null,
+                          hint: state.contributionDate == null
+                              ? 'Select date'
+                              : null,
                           prefixIcon: Icon(
                             Icons.calendar_today_outlined,
                             color: colors.textSecondary,
@@ -331,6 +409,7 @@ class _RecordInvestmentSheetState extends ConsumerState<RecordInvestmentSheet> {
               AppSpacing.gapH16,
             ],
           ),
+        ),
         );
       },
     );

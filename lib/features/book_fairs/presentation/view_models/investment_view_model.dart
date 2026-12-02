@@ -101,8 +101,17 @@ class InvestmentFormViewModel extends Notifier<InvestmentFormState> {
     );
   }
 
-  void setPartnerId(String val) => state = state.copyWith(partnerId: val);
-  void setAmount(String val) => state = state.copyWith(amount: val);
+  void setPartnerId(String val) {
+    final nextErrors = Map<String, String>.from(state.validationErrors)
+      ..remove('partnerId');
+    state = state.copyWith(partnerId: val, validationErrors: nextErrors);
+  }
+
+  void setAmount(String val) {
+    final nextErrors = Map<String, String>.from(state.validationErrors)
+      ..remove('amount');
+    state = state.copyWith(amount: val, validationErrors: nextErrors);
+  }
   void setContributionType(ContributionType val) =>
       state = state.copyWith(contributionType: val);
   void setPaymentMethod(PaymentMethod val) =>

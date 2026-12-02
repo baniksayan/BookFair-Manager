@@ -3,6 +3,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/utils/financial_calculator.dart';
 import '../../../../core/utils/financial_draft_manager.dart';
+import '../../../cashbook/presentation/view_models/cashbook_providers.dart';
+import '../../../payments/domain/entities/payment_record.dart';
+import '../../../payments/presentation/view_models/payment_providers.dart';
 import '../../domain/entities/book.dart';
 import '../../domain/entities/purchase_batch.dart';
 import '../../domain/entities/purchase_item.dart';
@@ -61,6 +64,8 @@ class PurchaseBatchFormState {
     this.additionalCharges = '0',
     this.paymentStatus = 'Paid',
     this.paymentMethod = 'Bank Transfer',
+    this.paidAmount = '',
+    this.paidFromAccountId,
     this.notes = '',
     this.clientRequestId = '',
     this.items = const [],
@@ -76,6 +81,8 @@ class PurchaseBatchFormState {
   final String additionalCharges;
   final String paymentStatus;
   final String paymentMethod;
+  final String paidAmount;
+  final String? paidFromAccountId;
   final String notes;
   final String clientRequestId;
   final List<PurchaseBatchItemDraft> items;
@@ -90,6 +97,15 @@ class PurchaseBatchFormState {
   int get totalAcquisitionCostPaise =>
       totalBookCostPaise + additionalChargesPaise;
 
+  int get effectivePaidAmountPaise {
+    final s = paymentStatus.toLowerCase();
+    if (s == 'paid') return totalAcquisitionCostPaise;
+    if (s == 'partial' || s == 'partially paid') {
+      return FinancialCalculator.parseToPaise(paidAmount);
+    }
+    return 0;
+  }
+
   double get totalBookCost => totalBookCostPaise / 100.0;
   double get additionalChargesDouble => additionalChargesPaise / 100.0;
   double get totalAcquisitionCost => totalAcquisitionCostPaise / 100.0;
@@ -103,12 +119,15 @@ class PurchaseBatchFormState {
     String? additionalCharges,
     String? paymentStatus,
     String? paymentMethod,
+    String? paidAmount,
+    String? paidFromAccountId,
     String? notes,
     String? clientRequestId,
     List<PurchaseBatchItemDraft>? items,
     bool? isSubmitting,
     Map<String, String>? validationErrors,
     bool clearSupplier = false,
+    bool clearAccount = false,
   }) {
     return PurchaseBatchFormState(
       fairId: fairId ?? this.fairId,
@@ -119,6 +138,9 @@ class PurchaseBatchFormState {
       additionalCharges: additionalCharges ?? this.additionalCharges,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      paidAmount: paidAmount ?? this.paidAmount,
+      paidFromAccountId:
+          clearAccount ? null : (paidFromAccountId ?? this.paidFromAccountId),
       notes: notes ?? this.notes,
       clientRequestId: clientRequestId ?? this.clientRequestId,
       items: items ?? this.items,
@@ -153,6 +175,8 @@ class PurchaseBatchFormViewModel extends Notifier<PurchaseBatchFormState> {
     );
   }
 
+  void setFairId(String fairId) => state = state.copyWith(fairId: fairId);
+
   void setSupplierId(String? supplierId) {
     if (supplierId == null) {
       state = state.copyWith(clearSupplier: true);
@@ -173,6 +197,15 @@ class PurchaseBatchFormViewModel extends Notifier<PurchaseBatchFormState> {
       state = state.copyWith(paymentStatus: val);
   void setPaymentMethod(String val) =>
       state = state.copyWith(paymentMethod: val);
+  void setPaidAmount(String val) => state = state.copyWith(paidAmount: val);
+  void setPaidFromAccountId(String? accountId) {
+    if (accountId == null) {
+      state = state.copyWith(clearAccount: true);
+    } else {
+      state = state.copyWith(paidFromAccountId: accountId);
+    }
+  }
+
   void setNotes(String val) => state = state.copyWith(notes: val);
 
   void addItem({
@@ -243,6 +276,14 @@ class PurchaseBatchFormViewModel extends Notifier<PurchaseBatchFormState> {
       }
     }
 
+    if (state.paymentStatus.toLowerCase() == 'partial') {
+      final paid = state.effectivePaidAmountPaise;
+      if (paid <= 0 || paid > state.totalAcquisitionCostPaise) {
+        errors['paidAmount'] =
+            'Partial paid amount must be between ₹1 and total outlay.';
+      }
+    }
+
     state = state.copyWith(validationErrors: errors);
     return errors.isEmpty;
   }
@@ -254,6 +295,27 @@ class PurchaseBatchFormViewModel extends Notifier<PurchaseBatchFormState> {
 
     try {
       final repo = ref.read(inventoryRepositoryProvider);
+      final paidPaise = state.effectivePaidAmountPaise;
+
+      // Pre-flight cashbook balance check before persisting batch
+      if (paidPaise > 0 && state.paidFromAccountId != null) {
+        final cashbookRepo = ref.read(cashbookRepositoryProvider);
+        final accounts = await cashbookRepo.getAccounts();
+        final acc = accounts
+            .where((a) => a.id == state.paidFromAccountId)
+            .firstOrNull;
+        if (acc != null && acc.currentBalancePaise < paidPaise) {
+          state = state.copyWith(
+            isSubmitting: false,
+            validationErrors: {
+              'general':
+                  'Insufficient balance in ${acc.accountName}. Available: ₹${(acc.currentBalancePaise / 100.0).toStringAsFixed(2)}, Required: ₹${(paidPaise / 100.0).toStringAsFixed(2)}.',
+            },
+          );
+          return null;
+        }
+      }
+
       final batchId = _uuid.v4();
       final now = DateTime.now();
 
@@ -295,6 +357,30 @@ class PurchaseBatchFormViewModel extends Notifier<PurchaseBatchFormState> {
         batch: purchaseBatch,
         items: purchaseItems,
       );
+
+      // Deduct cashbook and record audited supplier payment when paid/partial
+      if (paidPaise > 0 && state.paidFromAccountId != null) {
+        final paymentRepo = ref.read(paymentRepositoryProvider);
+        final payment = PaymentRecord(
+          id: _uuid.v4(),
+          fairId: state.fairId,
+          amountPaise: paidPaise,
+          paymentMethod: state.paymentMethod,
+          paymentDate: state.purchaseDate,
+          accountId: state.paidFromAccountId,
+          supplierId: state.supplierId,
+          referenceNumber: purchaseBatch.invoiceNumber,
+          relatedEntityType: 'purchase_batch',
+          relatedEntityId: batchId,
+          notes:
+              'Purchase batch payment (${purchaseBatch.invoiceNumber ?? batchId})',
+          createdAt: now,
+        );
+        await paymentRepo.recordPayment(
+          payment,
+          clientRequestId: '${state.clientRequestId}_pay',
+        );
+      }
 
       await FinancialDraftManager.clearDraft(
         operationType: 'purchase_batch',

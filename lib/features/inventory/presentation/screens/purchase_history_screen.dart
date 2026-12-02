@@ -100,10 +100,17 @@ class _PurchaseHistoryScreenState extends ConsumerState<PurchaseHistoryScreen> {
                   data: (batches) {
                     final query = _searchController.text.trim().toLowerCase();
                     final filtered = batches.where((b) {
-                      final matchesStatus =
-                          _selectedStatus == 'All' ||
-                          b.paymentStatus.toLowerCase() ==
-                              _selectedStatus.toLowerCase();
+                      final statusLower = b.paymentStatus.toLowerCase();
+                      final matchesStatus = switch (_selectedStatus) {
+                        'All' => true,
+                        'Paid' => statusLower == 'paid',
+                        'Partial' =>
+                          statusLower == 'partial' ||
+                              statusLower == 'partially paid',
+                        'Unpaid' =>
+                          statusLower == 'unpaid' || statusLower == 'pending',
+                        _ => statusLower == _selectedStatus.toLowerCase(),
+                      };
                       final supplierName = (supplierMap[b.supplierId] ?? '')
                           .toLowerCase();
                       final inv = (b.invoiceNumber ?? '').toLowerCase();
@@ -276,6 +283,7 @@ class _PurchaseHistoryScreenState extends ConsumerState<PurchaseHistoryScreen> {
         statusFg = colors.primaryDark;
         break;
       case 'partial':
+      case 'partially paid':
         statusBg = colors.warning;
         statusFg = colors.primaryDark;
         break;

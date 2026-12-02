@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
@@ -137,20 +138,68 @@ class _DataExchangeHubScreenState extends ConsumerState<DataExchangeHubScreen> {
     }
   }
 
+  Future<void> _handleImportFromBytes(Uint8List bytes) async {
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => ImportPreviewScreen(packageBytes: bytes),
+      ),
+    );
+  }
+
   Future<void> _handleImportFromFile(File file) async {
     try {
       final bytes = await file.readAsBytes();
-      if (!mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (context) => ImportPreviewScreen(packageBytes: bytes),
-        ),
-      );
+      await _handleImportFromBytes(bytes);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to read package: $e'), backgroundColor: Colors.red),
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to read package: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _pickExternalBfmshareFile() async {
+    const channel = MethodChannel('com.bookfair.manager/file_picker');
+    try {
+      final result = await channel.invokeMapMethod<String, dynamic>(
+        'pickBfmshareFile',
       );
+      if (result == null) return;
+      final name = (result['name'] as String?) ?? '';
+      final rawBytes = result['bytes'];
+      if (!name.toLowerCase().endsWith('.bfmshare')) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Please select a valid .bfmshare package file.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+      if (rawBytes is Uint8List) {
+        await _handleImportFromBytes(rawBytes);
+      } else if (rawBytes is List<int>) {
+        await _handleImportFromBytes(Uint8List.fromList(rawBytes));
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('External storage picker is available on Android devices.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open file picker: $e'), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 
@@ -432,47 +481,68 @@ class _DataExchangeHubScreenState extends ConsumerState<DataExchangeHubScreen> {
                         icon: const Icon(Icons.file_open),
                         label: const Text('Select .bfmshare File to Preview'),
                         onPressed: () async {
-                          // Allow picking existing .bfmshare files from temporary directory or custom path
                           final tempDir = await getTemporaryDirectory();
                           final files = tempDir
                               .listSync()
                               .whereType<File>()
                               .where((f) => f.path.endsWith('.bfmshare'))
-                              .toList();
+                              .toList()
+                            ..sort(
+                              (a, b) => b.lastModifiedSync().compareTo(
+                                a.lastModifiedSync(),
+                              ),
+                            );
 
                           if (!context.mounted) return;
 
                           if (files.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('No .bfmshare packages found in app exchange directory.'),
-                              ),
-                            );
+                            await _pickExternalBfmshareFile();
                             return;
                           }
 
                           showModalBottomSheet<void>(
                             context: context,
-                            builder: (context) => ListView(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              children: [
-                                const Text(
-                                  'Select Available Exchange Package',
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                                ),
-                                const Divider(),
-                                ...files.map(
-                                  (f) => ListTile(
-                                    leading: const Icon(Icons.archive),
-                                    title: Text(f.uri.pathSegments.last),
-                                    subtitle: Text('${(f.lengthSync() / 1024).toStringAsFixed(1)} KB'),
+                            builder: (sheetCtx) => SafeArea(
+                              top: false,
+                              child: ListView(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                children: [
+                                  const Text(
+                                    'Import .bfmshare Package',
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                  ),
+                                  const Divider(),
+                                  ListTile(
+                                    leading: Icon(Icons.folder_open, color: colors.primary),
+                                    title: const Text('Browse Device Storage (Downloads / Drive)'),
+                                    subtitle: const Text('Pick a .bfmshare file received via WhatsApp, USB, or Files'),
                                     onTap: () {
-                                      Navigator.pop(context);
-                                      _handleImportFromFile(f);
+                                      Navigator.pop(sheetCtx);
+                                      _pickExternalBfmshareFile();
                                     },
                                   ),
-                                ),
-                              ],
+                                  const Divider(),
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 4),
+                                    child: Text(
+                                      'APP EXCHANGE DIRECTORY',
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey),
+                                    ),
+                                  ),
+                                  ...files.map(
+                                    (f) => ListTile(
+                                      leading: const Icon(Icons.archive),
+                                      title: Text(f.uri.pathSegments.last),
+                                      subtitle: Text('${(f.lengthSync() / 1024).toStringAsFixed(1)} KB'),
+                                      onTap: () {
+                                        Navigator.pop(sheetCtx);
+                                        _handleImportFromFile(f);
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           );
                         },

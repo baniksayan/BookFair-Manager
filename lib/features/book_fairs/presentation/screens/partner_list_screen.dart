@@ -15,10 +15,13 @@ import '../../../../core/components/app_loading.dart';
 import '../../../../core/components/app_snackbar.dart';
 import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/utils/financial_calculator.dart';
 import '../../../../core/utils/responsive_layout.dart';
+import '../../domain/entities/investment.dart';
 import '../../domain/entities/partner.dart';
 import '../view_models/book_fair_providers.dart';
+import '../view_models/investment_view_model.dart';
 import '../view_models/partner_management_view_model.dart';
 import '../widgets/record_investment_sheet.dart';
 
@@ -159,6 +162,9 @@ class PartnerListScreen extends ConsumerWidget {
                                 AppSpacing.gapH12,
                             itemBuilder: (context, index) {
                               final partner = partners[index];
+                              final partnerInvestments = investments
+                                  .where((i) => i.partnerId == partner.id)
+                                  .toList();
                               final partnerContribution =
                                   FinancialCalculator.calculatePartnerContribution(
                                     investments: investments,
@@ -168,6 +174,7 @@ class PartnerListScreen extends ConsumerWidget {
                               return _PartnerCard(
                                 partner: partner,
                                 totalContribution: partnerContribution,
+                                investments: partnerInvestments,
                                 onRecordContribution: () {
                                   RecordInvestmentSheet.show(
                                     context: context,
@@ -175,6 +182,19 @@ class PartnerListScreen extends ConsumerWidget {
                                     preselectedPartnerId: partner.id,
                                   );
                                 },
+                                onEditInvestment: (inv) {
+                                  RecordInvestmentSheet.show(
+                                    context: context,
+                                    fairId: fairId,
+                                    investmentToEdit: inv,
+                                  );
+                                },
+                                onDeleteInvestment: (inv) =>
+                                    _confirmDeleteInvestment(
+                                      context,
+                                      ref,
+                                      inv,
+                                    ),
                                 onEdit: () {
                                   context.push(
                                     '/book-fairs/$fairId/partners/create?partnerId=${partner.id}',
@@ -241,20 +261,60 @@ class PartnerListScreen extends ConsumerWidget {
       onSecondaryAction: () => Navigator.of(context).pop(),
     );
   }
+
+  void _confirmDeleteInvestment(
+    BuildContext context,
+    WidgetRef ref,
+    Investment investment,
+  ) {
+    AppDialog.show(
+      context: context,
+      title: 'Delete Contribution',
+      message:
+          'Remove ${investment.contributionType.displayName} of ${CurrencyFormatter.format(investment.amount)}? This will immediately update fair capital totals.',
+      primaryActionText: 'Delete',
+      isDestructive: true,
+      onPrimaryAction: () async {
+        Navigator.of(context).pop();
+        final success = await ref
+            .read(investmentFormViewModelProvider(fairId).notifier)
+            .deleteInvestment(investment.id);
+        if (context.mounted) {
+          AppSnackbar.show(
+            context,
+            message: success
+                ? 'Contribution deleted.'
+                : 'Could not delete contribution.',
+            variant: success
+                ? AppSnackbarVariant.success
+                : AppSnackbarVariant.error,
+          );
+        }
+      },
+      secondaryActionText: 'Cancel',
+      onSecondaryAction: () => Navigator.of(context).pop(),
+    );
+  }
 }
 
 class _PartnerCard extends StatelessWidget {
   const _PartnerCard({
     required this.partner,
     required this.totalContribution,
+    required this.investments,
     required this.onRecordContribution,
+    required this.onEditInvestment,
+    required this.onDeleteInvestment,
     required this.onEdit,
     required this.onDelete,
   });
 
   final Partner partner;
   final double totalContribution;
+  final List<Investment> investments;
   final VoidCallback onRecordContribution;
+  final ValueChanged<Investment> onEditInvestment;
+  final ValueChanged<Investment> onDeleteInvestment;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -451,13 +511,102 @@ class _PartnerCard extends StatelessWidget {
                   ),
                 ],
               ),
-              AppButton(
-                text: '+ Add Capital',
-                size: AppButtonSize.small,
-                onPressed: onRecordContribution,
+              Semantics(
+                container: true,
+                button: true,
+                label: 'Add Capital for ${partner.fullName}',
+                child: AppButton(
+                  text: '+ Add Capital',
+                  size: AppButtonSize.small,
+                  onPressed: onRecordContribution,
+                ),
               ),
             ],
           ),
+          if (investments.isNotEmpty) ...[
+            AppSpacing.gapH12,
+            Divider(color: colors.divider, height: 1.0),
+            AppSpacing.gapH8,
+            Text(
+              'CONTRIBUTIONS (${investments.length})',
+              style: textTheme.labelSmall?.copyWith(
+                color: colors.textSecondary,
+                fontSize: 9.0,
+                letterSpacing: 0.5,
+              ),
+            ),
+            AppSpacing.gapH4,
+            ...investments.map(
+              (inv) => Padding(
+                padding: const EdgeInsets.only(top: 6.0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            inv.contributionType.displayName,
+                            style: textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '${DateFormatter.formatDisplay(inv.contributionDate)}${inv.notes.isNotEmpty ? ' • ${inv.notes}' : ''}',
+                            style: textTheme.bodySmall?.copyWith(
+                              fontSize: 11.0,
+                              color: colors.textSecondary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    AppSpacing.gapW8,
+                    Text(
+                      CurrencyFormatter.format(inv.amount),
+                      style: textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.primary,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit contribution',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32.0,
+                        minHeight: 32.0,
+                      ),
+                      icon: Icon(
+                        Icons.edit_outlined,
+                        size: 16.0,
+                        color: colors.textSecondary,
+                      ),
+                      onPressed: () => onEditInvestment(inv),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete contribution',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32.0,
+                        minHeight: 32.0,
+                      ),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        size: 16.0,
+                        color: colors.error,
+                      ),
+                      onPressed: () => onDeleteInvestment(inv),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

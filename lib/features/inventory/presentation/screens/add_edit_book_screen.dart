@@ -13,6 +13,7 @@ import '../../../../core/components/app_switch.dart';
 import '../../../../core/components/app_text_field.dart';
 import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/utils/responsive_layout.dart';
+import '../../../book_fairs/presentation/view_models/book_fair_providers.dart';
 import '../../domain/entities/book.dart';
 import '../view_models/book_form_view_model.dart';
 import '../view_models/inventory_providers.dart';
@@ -442,26 +443,29 @@ class _AddEditBookScreenState extends ConsumerState<AddEditBookScreen> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Previous / Existing Stock',
-                                        style: textTheme.titleSmall?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          color: colors.textPrimary,
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Previous / Existing Stock',
+                                          style: textTheme.titleSmall?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: colors.textPrimary,
+                                          ),
                                         ),
-                                      ),
-                                      AppSpacing.gapH2,
-                                      Text(
-                                        'Register copies on hand prior to new purchase batches',
-                                        style: textTheme.bodySmall?.copyWith(
-                                          color: colors.textSecondary,
+                                        AppSpacing.gapH2,
+                                        Text(
+                                          'Register copies on hand prior to new purchase batches',
+                                          style: textTheme.bodySmall?.copyWith(
+                                            color: colors.textSecondary,
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
+                                  AppSpacing.gapW12,
                                   AppSwitch(
                                     value: state.isPreviousStock,
                                     onChanged: vm.setIsPreviousStock,
@@ -470,6 +474,45 @@ class _AddEditBookScreenState extends ConsumerState<AddEditBookScreen> {
                               ),
                               if (state.isPreviousStock) ...[
                                 AppSpacing.gapH16,
+                                Consumer(
+                                  builder: (context, ref, _) {
+                                    final fairsAsync = ref.watch(
+                                      bookFairsStreamProvider,
+                                    );
+                                    final fairs = fairsAsync.value ?? [];
+                                    if (fairs.isEmpty) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: AppSpacing.s16,
+                                      ),
+                                      child: AppDropdown<String>(
+                                        label: 'Stock Allocation Fair',
+                                        value: state.fairId,
+                                        items: [
+                                          const DropdownMenuItem(
+                                            value: 'global',
+                                            child: Text(
+                                              'Central Warehouse (Global Pool)',
+                                            ),
+                                          ),
+                                          ...fairs
+                                              .where((f) => !f.isArchived)
+                                              .map(
+                                                (f) => DropdownMenuItem(
+                                                  value: f.id,
+                                                  child: Text(f.name),
+                                                ),
+                                              ),
+                                        ],
+                                        onChanged: (val) {
+                                          if (val != null) vm.setFairId(val);
+                                        },
+                                      ),
+                                    );
+                                  },
+                                ),
                                 Row(
                                   children: [
                                     Expanded(
@@ -521,9 +564,13 @@ class _AddEditBookScreenState extends ConsumerState<AddEditBookScreen> {
                           icon: Icons.check_circle_outline_rounded,
                           size: AppButtonSize.large,
                           isLoading: state.isSubmitting,
-                          onPressed: _handleSubmit,
+                          onPressed: () {
+                            FocusScope.of(context).unfocus();
+                            _handleSubmit();
+                          },
                         ),
                         AppSpacing.gapH32,
+                        const SizedBox(height: 64.0),
                       ],
                     ),
                   ),

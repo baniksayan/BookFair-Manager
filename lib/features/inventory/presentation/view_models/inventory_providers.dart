@@ -6,6 +6,7 @@ import '../../data/datasources/inventory_local_datasource.dart';
 import '../../data/repositories/inventory_repository_impl.dart';
 import '../../domain/entities/book.dart';
 import '../../domain/entities/purchase_batch.dart';
+import '../../domain/entities/purchase_item.dart';
 import '../../domain/entities/stock_movement.dart';
 import '../../domain/entities/supplier.dart';
 import '../../domain/repositories/inventory_repository.dart';
@@ -76,4 +77,17 @@ final stockMovementsStreamProvider =
 final suppliersStreamProvider = StreamProvider<List<Supplier>>((ref) {
   final repo = ref.watch(inventoryRepositoryProvider);
   return repo.watchSuppliers();
+});
+
+/// Stream of all purchase line items for a specific [bookId].
+final purchaseItemsForBookStreamProvider =
+    StreamProvider.family<List<PurchaseItem>, String>((ref, bookId) {
+      final repo = ref.watch(inventoryRepositoryProvider);
+      return repo.watchItemsForBook(bookId);
+    });
+
+/// Stream of all purchase line items across the database.
+final allPurchaseItemsStreamProvider = StreamProvider<List<PurchaseItem>>((ref) {
+  final repo = ref.watch(inventoryRepositoryProvider);
+  return repo.watchAllPurchaseItems();
 });

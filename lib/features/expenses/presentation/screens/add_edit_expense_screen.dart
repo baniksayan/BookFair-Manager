@@ -38,6 +38,7 @@ class _AddEditExpenseScreenState extends ConsumerState<AddEditExpenseScreen> {
   late final TextEditingController _paidAmountController;
   late final TextEditingController _referenceController;
   late final TextEditingController _notesController;
+  final ScrollController _scrollController = ScrollController();
 
   bool _initialized = false;
 
@@ -54,6 +55,7 @@ class _AddEditExpenseScreenState extends ConsumerState<AddEditExpenseScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _titleController.dispose();
     _descriptionController.dispose();
     _amountController.dispose();
@@ -148,6 +150,7 @@ class _AddEditExpenseScreenState extends ConsumerState<AddEditExpenseScreen> {
       body: SafeArea(
         child: ResponsiveContentContainer(
           child: SingleChildScrollView(
+            controller: _scrollController,
             padding: AppSpacing.insetAll16,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -424,7 +427,13 @@ class _AddEditExpenseScreenState extends ConsumerState<AddEditExpenseScreen> {
                         children: [
                           Expanded(
                             child: ChoiceChip(
-                              label: const Text('Business Account'),
+                              label: const SizedBox(
+                                width: double.infinity,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('Business Account'),
+                                ),
+                              ),
                               selected: !formState.isPaidByPartner,
                               onSelected: (_) =>
                                   formViewModel.setIsPaidByPartner(false),
@@ -433,7 +442,13 @@ class _AddEditExpenseScreenState extends ConsumerState<AddEditExpenseScreen> {
                           const SizedBox(width: AppSpacing.s8),
                           Expanded(
                             child: ChoiceChip(
-                              label: const Text('Partner Personal Cash'),
+                              label: const SizedBox(
+                                width: double.infinity,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('Partner Personal'),
+                                ),
+                              ),
                               selected: formState.isPaidByPartner,
                               onSelected: (_) =>
                                   formViewModel.setIsPaidByPartner(true),
@@ -562,6 +577,7 @@ class _AddEditExpenseScreenState extends ConsumerState<AddEditExpenseScreen> {
                   isLoading: formState.isSubmitting,
                   isFullWidth: true,
                   onPressed: () async {
+                    FocusScope.of(context).unfocus();
                     final result = await formViewModel.submit();
                     if (!context.mounted) return;
                     if (result != null) {
@@ -572,10 +588,26 @@ class _AddEditExpenseScreenState extends ConsumerState<AddEditExpenseScreen> {
                             : 'Expense recorded successfully',
                       );
                       context.pop();
+                    } else {
+                      final updatedState = ref.read(
+                        expenseFormViewModelProvider(widget.initialFairId),
+                      );
+                      final errMsg =
+                          updatedState.errorMessage ??
+                          updatedState.validationErrors.values.firstOrNull ??
+                          'Please resolve the highlighted validation issues.';
+                      if (_scrollController.hasClients) {
+                        _scrollController.animateTo(
+                          0,
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeOut,
+                        );
+                      }
+                      AppSnackbar.showError(context, errMsg);
                     }
                   },
                 ),
-                const SizedBox(height: AppSpacing.s32),
+                const SizedBox(height: 80),
               ],
             ),
           ),

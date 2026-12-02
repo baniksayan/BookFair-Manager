@@ -25,6 +25,7 @@ class BookCatalogueScreen extends ConsumerWidget {
     final textTheme = context.textTheme;
 
     final booksAsync = ref.watch(booksStreamProvider(null));
+    final movementsAsync = ref.watch(stockMovementsStreamProvider(null));
     final catalogueState = ref.watch(bookCatalogueViewModelProvider);
     final vm = ref.read(bookCatalogueViewModelProvider.notifier);
 
@@ -50,7 +51,15 @@ class BookCatalogueScreen extends ConsumerWidget {
               child: Text('Error: $err', style: TextStyle(color: colors.error)),
             ),
             data: (allBooks) {
-              final filteredBooks = vm.filterBooks(books: allBooks);
+              final movements = movementsAsync.value ?? [];
+              final stockMap = <String, int>{};
+              for (final m in movements) {
+                stockMap[m.bookId] = (stockMap[m.bookId] ?? 0) + m.netDelta;
+              }
+              final filteredBooks = vm.filterBooks(
+                books: allBooks,
+                stockMap: stockMap,
+              );
 
               return Column(
                 children: [
@@ -148,7 +157,7 @@ class BookCatalogueScreen extends ConsumerWidget {
                   // Books List
                   Expanded(
                     child: filteredBooks.isEmpty
-                        ? _buildEmptyState(context, allBooks.isEmpty)
+                        ? _buildEmptyState(context, vm, allBooks.isEmpty)
                         : ListView.separated(
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
                             itemCount: filteredBooks.length,
@@ -156,9 +165,10 @@ class BookCatalogueScreen extends ConsumerWidget {
                                 AppSpacing.gapH12,
                             itemBuilder: (context, index) {
                               final book = filteredBooks[index];
+                              final availableStock = stockMap[book.id] ?? 0;
                               return BookCard(
                                 book: book,
-                                availableStock: book.openingStockQuantity,
+                                availableStock: availableStock,
                               );
                             },
                           ),
@@ -179,12 +189,17 @@ class BookCatalogueScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, bool isDbEmpty) {
+  Widget _buildEmptyState(
+    BuildContext context,
+    BookCatalogueViewModel vm,
+    bool isDbEmpty,
+  ) {
     if (isDbEmpty) {
       return AppEmptyState(
         icon: Icons.menu_book_rounded,
         title: 'No Books in Catalogue',
-        description: 'Start by creating your first book title or recording an incoming purchase batch.',
+        description:
+            'Start by creating your first book title or recording an incoming purchase batch.',
         actionLabel: 'Add New Book',
         onAction: () => context.push('/inventory/books/create'),
       );
@@ -196,7 +211,11 @@ class BookCatalogueScreen extends ConsumerWidget {
       description:
           'No book titles match the current search query or filter selection.',
       actionLabel: 'Clear Search',
-      onAction: () {},
+      onAction: () {
+        vm.setSearchQuery('');
+        vm.setStockFilter(BookStockFilter.all);
+        vm.setConditionFilter(null);
+      },
     );
   }
 }

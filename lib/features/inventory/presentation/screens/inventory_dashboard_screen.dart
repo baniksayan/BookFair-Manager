@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../core/components/app_badge.dart';
+import '../../../../core/components/app_button.dart';
 import '../../../../core/components/app_card.dart';
 import '../../../../core/components/app_empty_state.dart';
 import '../../../../core/components/app_loading.dart';
@@ -338,12 +339,30 @@ class InventoryDashboardScreen extends ConsumerWidget {
   }
 
   Widget _buildEmptyState(BuildContext context) {
-    return AppEmptyState(
-      icon: Icons.inventory_2_outlined,
-      title: 'Inventory Ledger Empty',
-      description: 'Establish your book catalogue or record your first vendor purchase batch to track titles, copies, and weighted costs.',
-      actionLabel: 'Create First Purchase Batch',
-      onAction: () => context.push('/inventory/purchases/create'),
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppEmptyState(
+            icon: Icons.inventory_2_outlined,
+            title: 'Inventory Ledger Empty',
+            description:
+                'Establish your book catalogue or record your first vendor purchase batch to track titles, copies, and weighted costs.',
+            actionLabel: 'Create First Purchase Batch',
+            onAction: () => context.push('/inventory/purchases/create'),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s32),
+            child: AppButton.outlined(
+              text: 'Add Book to Catalogue',
+              icon: Icons.add_rounded,
+              isFullWidth: true,
+              onPressed: () => context.push('/inventory/books/create'),
+            ),
+          ),
+          AppSpacing.gapH24,
+        ],
+      ),
     );
   }
 

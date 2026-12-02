@@ -44,7 +44,7 @@ class _AccountingDashboardScreenState
             tooltip: 'Financial Reports',
             onPressed: () => context.pushNamed(RouteNames.accountingReports),
           ),
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),
@@ -654,6 +654,57 @@ class _AccountingDashboardScreenState
                           size: 20,
                         ),
                         onTap: () => context.pushNamed(RouteNames.cashbook),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: colors.success.withValues(alpha: 0.15),
+                            borderRadius: AppRadius.brSmall,
+                          ),
+                          child: Icon(
+                            Icons.handshake_outlined,
+                            color: colors.success,
+                            size: 20,
+                          ),
+                        ),
+                        title: const Text('Partner Settlement & Closing'),
+                        subtitle: const Text(
+                          'Profit sharing, daily cash reconciliation & fair closure',
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                        ),
+                        onTap: () =>
+                            context.pushNamed(RouteNames.settlementDashboard),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: colors.info.withValues(alpha: 0.15),
+                            borderRadius: AppRadius.brSmall,
+                          ),
+                          child: Icon(
+                            Icons.picture_as_pdf_outlined,
+                            color: colors.info,
+                            size: 20,
+                          ),
+                        ),
+                        title: const Text('PDF, Excel & Thermal Reports'),
+                        subtitle: const Text(
+                          'Generate business statements, spreadsheets & receipts',
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                        ),
+                        onTap: () => context.pushNamed(RouteNames.reports),
                       ),
                     ],
                   ),

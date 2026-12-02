@@ -76,7 +76,7 @@ class _ThermalPrinterManagementScreenState
             tooltip: 'Scan for Printers',
             onPressed: state.isScanning ? null : controller.scanDevices,
           ),
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

@@ -133,19 +133,41 @@ class SettlementRepositoryImpl implements SettlementRepository {
       return existing.toEntity();
     }
 
-    // If no agreement exists yet, generate default equal-split agreement from partners
+    // If no agreement exists yet, honor configured partner percentages (if summing to ~100%)
+    // before falling back to an equal-split agreement.
     final partners = db.partners.values
         .where((p) => p.fairId == fairId)
         .toList();
     if (partners.isEmpty) return null;
 
-    final defaultAgreement = ProfitSharingAgreement.createEqual(
-      id: _uuid.v4(),
-      fairId: fairId,
-      partnerIds: partners.map((p) => p.id).toList(),
-      effectiveDate: DateTime.now(),
-      notes: 'Initial default equal split agreement',
-    );
+    final shares = <String, double>{};
+    double configuredSum = 0.0;
+    for (final p in partners) {
+      final pct = p.profitSharingPercentage ?? 0.0;
+      shares[p.id] = pct;
+      configuredSum += pct;
+    }
+
+    final now = DateTime.now();
+    final defaultAgreement =
+        (configuredSum > 0 && (configuredSum - 100.0).abs() <= 0.1)
+        ? ProfitSharingAgreement(
+            id: _uuid.v4(),
+            fairId: fairId,
+            method: ProfitSharingMethod.customPercentage,
+            partnerShares: shares,
+            effectiveDate: now,
+            notes: 'Configured from partner equity percentages',
+            createdAt: now,
+            updatedAt: now,
+          )
+        : ProfitSharingAgreement.createEqual(
+            id: _uuid.v4(),
+            fairId: fairId,
+            partnerIds: partners.map((p) => p.id).toList(),
+            effectiveDate: now,
+            notes: 'Initial default equal split agreement',
+          );
     await dataSource.saveAgreement(
       ProfitSharingAgreementModel.fromEntity(defaultAgreement),
     );

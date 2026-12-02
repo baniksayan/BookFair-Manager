@@ -49,7 +49,7 @@ class _FairClosingWizardScreenState
       appBar: AppBar(
         title: const Text('Guided Fair Closing Wizard'),
         actions: [
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

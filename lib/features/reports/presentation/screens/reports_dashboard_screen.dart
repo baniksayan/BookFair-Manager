@@ -175,7 +175,7 @@ class _ReportsDashboardScreenState
             tooltip: 'Thermal Printers',
             onPressed: () => context.pushNamed(RouteNames.thermalPrinters),
           ),
-          const PaletteSwitcherButton(),
+          const PaletteSwitcherButton(compact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
       ),

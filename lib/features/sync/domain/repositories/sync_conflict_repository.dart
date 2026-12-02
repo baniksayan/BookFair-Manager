@@ -1,9 +1,15 @@
 import 'dart:convert';
 
 import '../../../../core/database/app_database.dart';
+import '../../../book_fairs/data/models/book_fair_model.dart';
+import '../../../book_fairs/data/models/investment_model.dart';
 import '../../../book_fairs/data/models/partner_model.dart';
+import '../../../expenses/data/models/expense_model.dart';
 import '../../../inventory/data/models/book_model.dart';
+import '../../../inventory/data/models/purchase_batch_model.dart';
 import '../../../inventory/data/models/supplier_model.dart';
+import '../../../settlement/data/models/partner_loan_model.dart';
+import '../../../settlement/data/models/profit_sharing_agreement_model.dart';
 import '../../data/models/sync_conflict_model.dart';
 import '../entities/sync_conflict.dart';
 import '../services/entity_json_serializer.dart';
@@ -85,7 +91,10 @@ class SyncConflictRepositoryImpl implements SyncConflictRepository {
         final incomingMap = jsonDecode(entity.incomingValueJson) as Map<String, dynamic>;
         final id = entity.entityId;
 
-        if (entity.entityType == 'books') {
+        if (entity.entityType == 'book_fairs') {
+          final fair = _serializer.deserializeBookFair(incomingMap);
+          await _db.bookFairs.put(id, BookFairModel.fromEntity(fair));
+        } else if (entity.entityType == 'books') {
           final book = _serializer.deserializeBook(incomingMap);
           await _db.books.put(id, BookModel.fromEntity(book));
         } else if (entity.entityType == 'partners') {
@@ -94,6 +103,24 @@ class SyncConflictRepositoryImpl implements SyncConflictRepository {
         } else if (entity.entityType == 'suppliers') {
           final supplier = _serializer.deserializeSupplier(incomingMap);
           await _db.suppliers.put(id, SupplierModel.fromEntity(supplier));
+        } else if (entity.entityType == 'investments') {
+          final inv = _serializer.deserializeInvestment(incomingMap);
+          await _db.investments.put(id, InvestmentModel.fromEntity(inv));
+        } else if (entity.entityType == 'expenses') {
+          final exp = _serializer.deserializeExpense(incomingMap);
+          await _db.expenses.put(id, ExpenseModel.fromEntity(exp));
+        } else if (entity.entityType == 'purchase_batches') {
+          final batch = _serializer.deserializePurchaseBatch(incomingMap);
+          await _db.purchaseBatches.put(id, PurchaseBatchModel.fromEntity(batch));
+        } else if (entity.entityType == 'partner_loans') {
+          final loan = _serializer.deserializePartnerLoan(incomingMap);
+          await _db.partnerLoans.put(id, PartnerLoanModel.fromEntity(loan));
+        } else if (entity.entityType == 'profit_sharing_agreements') {
+          final agr = _serializer.deserializeProfitSharingAgreement(incomingMap);
+          await _db.profitSharingAgreements.put(
+            id,
+            ProfitSharingAgreementModel.fromEntity(agr),
+          );
         }
       } catch (_) {
         // Safe fallback

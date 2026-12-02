@@ -1,5 +1,6 @@
-import 'dart:typed_data';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -18,6 +19,47 @@ class PdfReportService {
 
   final String businessName;
   final String brandSubtitle;
+
+  static pw.ThemeData? _cachedTheme;
+
+  static Future<pw.Font?> _loadFontAsset(String assetPath) async {
+    try {
+      final data = await rootBundle.load(assetPath);
+      return pw.Font.ttf(data);
+    } catch (_) {
+      try {
+        final file = File(assetPath);
+        if (await file.exists()) {
+          final bytes = await file.readAsBytes();
+          return pw.Font.ttf(bytes.buffer.asByteData());
+        }
+      } catch (_) {}
+      return null;
+    }
+  }
+
+  static Future<pw.ThemeData?> _getUnicodeTheme() async {
+    if (_cachedTheme != null) return _cachedTheme;
+    final base = await _loadFontAsset('assets/fonts/Roboto-Regular.ttf');
+    final bold = await _loadFontAsset('assets/fonts/Roboto-Bold.ttf');
+    final italic = await _loadFontAsset('assets/fonts/Roboto-Italic.ttf');
+    final boldItalic = await _loadFontAsset(
+      'assets/fonts/Roboto-BoldItalic.ttf',
+    );
+    if (base == null) return null;
+    _cachedTheme = pw.ThemeData.withFont(
+      base: base,
+      bold: bold ?? base,
+      italic: italic ?? base,
+      boldItalic: boldItalic ?? bold ?? base,
+    );
+    return _cachedTheme;
+  }
+
+  Future<pw.Document> _createDocument() async {
+    final theme = await _getUnicodeTheme();
+    return pw.Document(theme: theme);
+  }
 
   static final DateFormat _dateFormat = DateFormat('dd MMM yyyy, hh:mm a');
   static final DateFormat _dateOnlyFormat = DateFormat('dd MMM yyyy');
@@ -42,7 +84,7 @@ class PdfReportService {
   Future<Uint8List> generateFairPerformancePdf(
     FairPerformanceReportData data,
   ) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.MultiPage(
@@ -143,7 +185,7 @@ class PdfReportService {
   // 2. DAILY SALES REPORT PDF
   // ---------------------------------------------------------------------------
   Future<Uint8List> generateDailySalesPdf(DailySalesReportData data) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.MultiPage(
@@ -242,7 +284,7 @@ class PdfReportService {
   Future<Uint8List> generateInventoryValuationPdf(
     InventoryValuationReportData data,
   ) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.MultiPage(
@@ -345,7 +387,7 @@ class PdfReportService {
   Future<Uint8List> generatePurchaseSupplierPdf(
     PurchaseSupplierReportData data,
   ) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.MultiPage(
@@ -435,7 +477,7 @@ class PdfReportService {
   Future<Uint8List> generateExpenseLiabilityPdf(
     ExpenseLiabilityReportData data,
   ) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.MultiPage(
@@ -523,7 +565,7 @@ class PdfReportService {
   Future<Uint8List> generatePartnerFinancialStatementPdf(
     PartnerFinancialStatementData data,
   ) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.MultiPage(
@@ -632,7 +674,7 @@ class PdfReportService {
   Future<Uint8List> generatePartnerSettlementPdf(
     PartnerSettlementReportData data,
   ) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.MultiPage(
@@ -738,7 +780,7 @@ class PdfReportService {
   Future<Uint8List> generateDailyCashReconciliationPdf(
     DailyCashReconciliationReportData data,
   ) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.MultiPage(
@@ -844,7 +886,7 @@ class PdfReportService {
   // 9. FINAL FAIR CLOSING REPORT PDF
   // ---------------------------------------------------------------------------
   Future<Uint8List> generateFairClosingPdf(FairClosingReportData data) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.MultiPage(
@@ -963,7 +1005,7 @@ class PdfReportService {
   // 10. SALES COUNTER RECEIPT PDF
   // ---------------------------------------------------------------------------
   Future<Uint8List> generateSalesReceiptPdf(ReceiptReportData data) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     // Standard 80mm roll width: 80mm = ~226 pt. Receipt height is dynamic or compact A6.
     pdf.addPage(
@@ -1133,7 +1175,7 @@ class PdfReportService {
   Future<Uint8List> generateReturnRefundReceiptPdf(
     ReceiptReportData data,
   ) async {
-    final pdf = pw.Document();
+    final pdf = await _createDocument();
 
     pdf.addPage(
       pw.Page(
